@@ -74,15 +74,15 @@ private val webQimenCells=listOf(WebQimenCell(4,"巽","东南","木"),WebQimenCe
                 }
                 if(list) {
                     webQimenCells.chunked(2).forEach { row ->
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                            row.forEach { cell -> QimenCell(chart,cell,cell.number==selected,true,Modifier.weight(1f).heightIn(min=110.dp)) { selected=cell.number;details=true } }
-                            if(row.size==1) Spacer(Modifier.weight(1f))
+                        Row(Modifier.fillMaxWidth().heightIn(min=128.dp).height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            row.forEach { cell -> QimenCell(chart,cell,cell.number==selected,true,Modifier.weight(1f).fillMaxHeight()) { selected=cell.number;details=true } }
+                            if(row.size==1) Spacer(Modifier.weight(1f).fillMaxHeight())
                         }
                     }
                 } else {
                     Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                        webQimenCells.chunked(3).forEach { row -> Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                            row.forEach { cell -> QimenCell(chart,cell,cell.number==selected,false,Modifier.weight(1f).heightIn(min=118.dp)) { selected=cell.number;details=true } }
+                        webQimenCells.chunked(3).forEach { row -> Row(Modifier.fillMaxWidth().heightIn(min=136.dp).height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            row.forEach { cell -> QimenCell(chart,cell,cell.number==selected,false,Modifier.weight(1f).fillMaxHeight()) { selected=cell.number;details=true } }
                         } }
                     }
                 }
@@ -156,7 +156,7 @@ private fun qimenMarks(chart:QimenChart,n:Int)=if(n==5) emptyList() else listOfN
                 Text(cell.direction,fontSize=10.sp,color=p.muted)
             }
             if(n==5) {
-                Column(Modifier.fillMaxWidth().padding(vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                Column(Modifier.fillMaxWidth().weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)) {
                     Text("中",fontSize=24.sp,color=p.secondary,fontFamily=FontFamily.Serif)
                     Text("地盘 ${chart.earth[5]}",fontSize=11.5.sp,color=p.ink)
                     Text("天禽随芮",fontSize=10.sp,color=p.muted)
@@ -169,10 +169,12 @@ private fun qimenMarks(chart:QimenChart,n:Int)=if(n==5) emptyList() else listOfN
                 }
                 Text("天${chart.heaven[n]} 地${chart.earth[n]} 暗${chart.hidden[n]}",fontSize=10.5.sp,color=p.ink)
                 val marks=qimenMarks(chart,n)+if(n==chart.qinRuiPalace) listOf("寄${chart.centerStem}") else emptyList()
-                if(marks.isNotEmpty()) FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                    marks.forEach { badge ->
-                        Surface(color=p.tint,shape=RoundedCornerShape(4.dp)) {
-                            Text(badge,Modifier.padding(horizontal=4.dp,vertical=1.dp),fontSize=9.5.sp,fontWeight=FontWeight.Medium,color=p.primary)
+                Box(Modifier.fillMaxWidth().heightIn(min=18.dp)) {
+                    if(marks.isNotEmpty()) FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                        marks.forEach { badge ->
+                            Surface(color=p.tint,shape=RoundedCornerShape(4.dp)) {
+                                Text(badge,Modifier.padding(horizontal=4.dp,vertical=1.dp),fontSize=9.5.sp,fontWeight=FontWeight.Medium,color=p.primary)
+                            }
                         }
                     }
                 }
