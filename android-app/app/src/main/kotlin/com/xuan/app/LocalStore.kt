@@ -48,10 +48,20 @@ class LocalStore(context:Context):SQLiteOpenHelper(context,"xuan-local.db",null,
         check(db.insertWithOnConflict("conversations",null,values,SQLiteDatabase.CONFLICT_REPLACE)!=-1L) { "对话写入失败" }
     }
     fun exportArchive():String=BackupCodec().encode(Archive(charts=charts(),conversations=conversations()))
-    fun importArchive(text:String):Int {
-        val archive=BackupCodec().decode(text)
-        val db=writableDatabase; db.beginTransaction()
-        try { archive.charts.forEach { putChart(db,it) };archive.conversations.forEach { putConversation(db,it) };db.setTransactionSuccessful() } finally { db.endTransaction() }
-        return archive.charts.size
+    fun importArchive(text: String): Int = importArchiveSummary(text).first
+
+    fun importArchiveSummary(text: String, onImported: (Archive) -> Unit = {}): Pair<Int, Int> {
+        val archive = BackupCodec().decode(text)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            archive.charts.forEach { putChart(db, it) }
+            archive.conversations.forEach { putConversation(db, it) }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        onImported(archive)
+        return archive.charts.size to archive.conversations.size
     }
 }

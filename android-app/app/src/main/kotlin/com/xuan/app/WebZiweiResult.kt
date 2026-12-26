@@ -4,18 +4,19 @@ package com.xuan.app
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -25,17 +26,83 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xuan.core.*
+import java.time.LocalDate
 import java.time.LocalDateTime
 
-@Composable fun WebZiweiResult(record: SavedChart, onAsk: () -> Unit, focusPalace: String? = null, onViewChange: (ZiweiViewState) -> Unit = {}) {
+internal fun validZiweiPalaces(metadata: Map<String, String>): Boolean = (0..11).all { i ->
+    val stemBranch = metadata["palace.$i.stemBranch"].orEmpty()
+    val range = metadata["palace.$i.decadal"].orEmpty().split(',')
+    val start = range.first().toIntOrNull()
+    val end = range.last().toIntOrNull()
+    stemBranch.length == 2 && stemBranch[0] in GanZhi.GAN && stemBranch[1] in GanZhi.ZHI &&
+        range.size == 2 && start != null && end != null && start in 1..150 && end in start..150
+}
+
+private data class ZiweiPalaceUi(
+    val index: Int,
+    val name: String,
+    val stemBranch: String,
+    val decadalStart: Int,
+    val decadalEnd: Int,
+    val decadalLabel: String,
+    val isBody: Boolean,
+    val changsheng: String,
+    val majorStars: List<List<String>>,
+    val minorStars: List<List<String>>,
+)
+
+private data class ZiweiTimelineEntry(
+    val key: String,
+    val title: String,
+    val subtitle: String,
+    val date: LocalDate?,
+    val enabled: Boolean = date != null,
+)
+
+private data class ZiweiDecadeItem(
+    val palaceIndex: Int,
+    val isChildhood: Boolean,
+    val startAge: Int,
+    val endAge: Int,
+    val title: String,
+    val subtitle: String,
+    val startDate: LocalDate?,
+)
+
+@Composable fun WebZiweiResult(record: SavedChart, focusPalace: String? = null, onViewChange: (ZiweiViewState) -> Unit = {}) {
     val p=LocalWebPalette.current; val natal=record.result; val m=natal.metadata
+    if (!remember(m) { validZiweiPalaces(m) }) {
+        WebCard("命盘数据不完整") { Text("请点击「修改信息」核对出生时间后重新排盘。", color = p.muted) }
+        return
+    }
     val engine=remember { ZiweiHoroscope() }
-    val soul=(0..11).firstOrNull { m["palace.$it.name"]=="命宫" } ?: 0
+    val natalIndex=remember(record.id,natal) { engine.prepare(natal) }
+    val palaces=remember(record.id,natal) {
+        (0..11).map { i ->
+            val key="palace.$i."
+            val parts=m.getValue(key+"decadal").split(',')
+            val start=parts[0].toInt()
+            val end=parts[1].toInt()
+            ZiweiPalaceUi(
+                index=i,
+                name=displayZiweiName(m[key+"name"].orEmpty()),
+                stemBranch=m[key+"stemBranch"].orEmpty(),
+                decadalStart=start,
+                decadalEnd=end,
+                decadalLabel="$start–$end",
+                isBody=m[key+"isBody"]=="true",
+                changsheng=m[key+"changsheng"].orEmpty(),
+                majorStars=ziweiStars(m[key+"majorStars"]),
+                minorStars=ziweiStars(m[key+"minorStars"]),
+            )
+        }
+    }
+    val soul=remember(palaces) { palaces.firstOrNull { it.name=="命宫" }?.index ?: 0 }
     var selected by rememberSaveable(record.id) { mutableStateOf(soul) }
     var hasFocus by rememberSaveable(record.id) { mutableStateOf(false) }
     LaunchedEffect(record.id,focusPalace) {
         val name=focusPalace?.let { AgentActions.normalizeZiweiPalace(it) }
-        val index=(0..11).firstOrNull { m["palace.$it.name"]==name }
+        val index=palaces.firstOrNull { it.name==name }?.index
         if(index!=null) { selected=index;hasFocus=true }
     }
     var dialog by rememberSaveable(record.id) { mutableStateOf<Int?>(null) }
@@ -47,109 +114,120 @@ import java.time.LocalDateTime
     val publishView by rememberUpdatedState(onViewChange)
     val view=ZiweiViewState(record.id,dateText,mode,if(hasFocus) selected else -1)
     LaunchedEffect(view) { publishView(view) }
-    val originalZone=m["原始时区"]?:record.input.timeZone
-    val target=LocalDateTime.parse(dateText)
-    val flow=remember(natal,dateText) { runCatching { engine.calculate(natal,target) }.getOrNull() }
+    val target=remember(dateText) { LocalDateTime.parse(dateText) }
+    val flow=remember(natalIndex,dateText) { runCatching { engine.calculate(natalIndex,target) }.getOrNull() }
     val scope=if(mode=="origin") null else flow?.scopes?.get(mode)
-    val scopeTitle=scope?.let { it.stemBranch+ziweiScopeNames.getValue(mode) } ?: "本命 · 十二宫"
-    val fly=if(hasFocus) engine.transformations(m.getValue("palace.$selected.stemBranch")[0]) else emptyList()
-    val related=if(hasFocus) engine.related(selected) else emptyList()
-    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        WebCard("基础信息") {
-          Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    ZiweiInfo("姓名",record.input.title.ifBlank { "匿名" })
-                    ZiweiInfo("性别",if(record.input.gender==0) "男" else "女")
+    val scopeTitle=when {
+        mode=="origin" -> "本命 · 十二宫"
+        mode=="decadal" && flow?.childhood==true -> "童限 · 十二宫"
+        scope!=null -> scope.stemBranch+ziweiScopeNames.getValue(mode)
+        else -> "本命 · 十二宫"
+    }
+    val fly=remember(hasFocus,selected,palaces) {
+        if(hasFocus) engine.transformations(palaces[selected].stemBranch[0]) else emptyList()
+    }
+    val related=remember(hasFocus,selected) {
+        if(hasFocus) engine.related(selected) else emptyList()
+    }
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        WebCard {
+            Column(verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                        Text(record.input.title.ifBlank { "匿名命盘" },fontSize=16.sp,fontFamily=FontFamily.Serif,fontWeight=FontWeight.SemiBold,color=p.ink)
+                        Surface(color=p.tint,shape=RoundedCornerShape(6.dp)) {
+                            Text("${if(record.input.gender==0) "男" else "女"} · ${m["fiveElementsClass"].orEmpty()}",Modifier.padding(horizontal=6.dp,vertical=2.dp),fontSize=11.sp,fontWeight=FontWeight.Medium,color=p.primary)
+                        }
+                    }
+                    Text("规则 ${if(rules) "−" else "+"}",fontSize=11.5.sp,fontWeight=FontWeight.Medium,color=p.primary,modifier=Modifier.clickable { rules=!rules }.padding(horizontal=4.dp,vertical=2.dp))
                 }
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    ZiweiInfo("五行局",m["fiveElementsClass"].orEmpty())
-                    ZiweiInfo("命主 / 身主",m["soul"].orEmpty()+" / "+m["body"].orEmpty())
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(14.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                    Text("命主 ${m["soul"].orEmpty()} · 身主 ${m["body"].orEmpty()}",fontSize=12.sp,color=p.muted)
+                    Text("公历 ${record.input.civil.take(10)} · ${record.input.civil.substringAfter(' ').take(5)}",fontSize=12.sp,color=p.muted)
+                    Text("阴历 ${m["lunar"].orEmpty()}",fontSize=12.sp,color=p.muted)
                 }
+                if(rules) {
+                    HorizontalDivider(color=p.border.copy(alpha=0.7f))
+                    Text("按出生地民用钟表时间排盘；23 点换日，闰月十五／十六分界，正月初一换年，不校正真太阳时。",fontSize=11.5.sp,color=p.muted,lineHeight=17.sp)
+                    Text("亮度采用《紫微斗数全书》表，已修正旧版酉宫三项数据；四化采用戊右弼化科、庚太阴化科、壬左辅化科。",fontSize=11.5.sp,color=p.muted,lineHeight=17.sp)
+                }
+                if(m["lateZiRollover"]=="true") Text("晚子时按 ${m["calculationDate"]} 子时排盘；阴历为排盘历日。",fontSize=11.sp,color=p.secondary)
             }
-            HorizontalDivider(color=p.border)
-            ZiweiInfo("阳历",record.input.civil.take(10))
-            ZiweiInfo("阴历",m["lunar"].orEmpty())
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                Text(record.input.civil.substringAfter(' ').take(5)+" · "+originalZone,fontSize=11.sp,color=p.muted,modifier=Modifier.weight(1f))
-                TextButton(onClick={rules=!rules}) { Text("排盘规则 ${if(rules) "−" else "+"}",fontSize=11.sp) }
-            }
-            if(rules) {
-                Text("按出生地民用钟表时间排盘；23 点换日，闰月十五／十六分界，正月初一换年，不校正真太阳时。",fontSize=12.sp,color=p.muted,lineHeight=20.sp)
-                Text("亮度采用《紫微斗数全书》表，已修正旧版酉宫三项数据；四化采用戊右弼化科、庚太阴化科、壬左辅化科。",fontSize=12.sp,color=p.muted,lineHeight=20.sp)
-            }
-            if(m["lateZiRollover"]=="true") Text("晚子时按 ${m["calculationDate"]} 子时排盘；阴历为排盘历日。",fontSize=11.sp,color=p.secondary)
-          }
         }
-        Surface(color=Color.White,shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,p.border)) {
-            Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.padding(horizontal=4.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                    WebSectionTitle("命盘总览");Text("$scopeTitle · 主星与四化",fontSize=9.sp,color=p.muted)
+        Surface(color=Color.White,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,p.border),shadowElevation=1.dp) {
+            Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(horizontal=3.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                    WebSectionTitle("命盘总览")
+                    Text("$scopeTitle（点选看三方）",fontSize=10.5.sp,color=p.muted)
                 }
-                if(mode!="origin" && flow==null) Text("选定时间超出可用运限范围，请从下方时间轴选择大限。当前显示本命盘。",fontSize=12.sp,color=p.muted)
-                BoxWithConstraints(Modifier.fillMaxWidth().background(p.tint,RoundedCornerShape(9.dp)).padding(3.dp)) {
-                    val gap=3.dp;val w=(maxWidth-gap*3)/4;val h=144.dp
+                if(mode!="origin" && flow==null) Text("选定时间超出可用运限范围，请从下方时间轴选择大限。当前显示本命盘。",fontSize=11.5.sp,color=p.muted)
+                BoxWithConstraints(Modifier.fillMaxWidth().background(p.tint.copy(alpha=0.55f),RoundedCornerShape(10.dp)).padding(4.dp)) {
+                    val gap=4.dp;val w=(maxWidth-gap*3)/4;val h=122.dp
                     Column(verticalArrangement=Arrangement.spacedBy(gap)) {
                         listOf(listOf(3,4,5,6),listOf(2,-1,-1,7),listOf(1,-1,-1,8),listOf(0,11,10,9)).forEach { row ->
                             Row(Modifier.heightIn(min=h).height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(gap)) { row.forEach { index ->
                                 if(index<0) Spacer(Modifier.width(w).fillMaxHeight()) else {
-                                    Surface(Modifier.width(w).fillMaxHeight().clickable(role=Role.Button) {
-                                        selected=index;hasFocus=true
-                                        val now=android.os.SystemClock.uptimeMillis()
-                                        if(lastTapPalace==index && now-lastTap<=280L) { dialog=index;lastTapPalace=null;lastTap=0L }
-                                        else { lastTapPalace=index;lastTap=now }
-                                    }
-                                        .semantics { contentDescription="${displayZiweiName(m["palace.$index.name"].orEmpty())}，点选查看三方四正" },
-                                        color=if(index==selected) p.tint else if(index in related) p.background else Color.White,
-                                        shape=RoundedCornerShape(6.dp),border=BorderStroke(if(index==selected) 2.dp else 1.dp,if(index==selected) p.primary else if(index in related) p.secondary.copy(alpha=.4f) else p.border)) {
-                                        Column(Modifier.padding(horizontal=5.dp,vertical=7.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                                            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                                                Text(displayZiweiName(m["palace.$index.name"].orEmpty()),fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=p.ink)
-                                                Text(m["palace.$index.stemBranch"].orEmpty(),fontSize=9.sp,color=p.muted)
+                                    val palace=palaces[index]
+                                    Surface(
+                                        Modifier.width(w).fillMaxHeight().clickable(role=Role.Button) {
+                                            selected=index;hasFocus=true
+                                            val now=android.os.SystemClock.uptimeMillis()
+                                            if(lastTapPalace==index && now-lastTap<=280L) { dialog=index;lastTapPalace=null;lastTap=0L }
+                                            else { lastTapPalace=index;lastTap=now }
+                                        }
+                                            .semantics { contentDescription="${palace.name}，点选查看三方四正" },
+                                        color=if(index==selected) p.tint else if(index in related) p.background.copy(alpha=0.65f) else Color.White,
+                                        shape=RoundedCornerShape(8.dp),
+                                        border=BorderStroke(if(index==selected) 1.5.dp else 1.dp,if(index==selected) p.primary else if(index in related) p.secondary.copy(alpha=.4f) else p.border),
+                                    ) {
+                                        Column(Modifier.padding(horizontal=5.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                                            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp),verticalArrangement=Arrangement.spacedBy(1.dp)) {
+                                                Text(palace.name,fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=if(index==selected) p.primary else p.ink)
+                                                Text(palace.stemBranch,fontSize=9.5.sp,color=p.muted)
                                             }
-                                            val major=ziweiStars(m["palace.$index.majorStars"])
-                                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                                                if(major.isEmpty()) Text("无主星",fontSize=11.sp,color=p.muted)
-                                                major.forEach { star -> ZiweiStarLine(star,scope,compact=true) }
+                                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                                                if(palace.majorStars.isEmpty()) Text("无主星",fontSize=10.5.sp,color=p.muted)
+                                                palace.majorStars.forEach { star -> ZiweiStarLine(star,scope,compact=true) }
                                             }
-                                            scope?.let { Text(ziweiScopePrefix.getValue(mode)+displayZiweiName(it.palaceNames[index]),fontSize=10.sp,color=p.secondary) }
-                                            FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                                                Text(m["palace.$index.decadal"].orEmpty().replace(",","–")+" 岁",fontSize=9.sp,color=p.muted)
-                                                Text(if(m["palace.$index.isBody"]=="true") "身宫" else m["palace.$index.changsheng"].orEmpty(),fontSize=9.sp,color=if(m["palace.$index.isBody"]=="true") p.secondary else p.muted)
+                                            scope?.let { Text(ziweiScopePrefix.getValue(mode)+displayZiweiName(it.palaceNames[index]),fontSize=9.5.sp,color=p.secondary) }
+                                            if(fly.isNotEmpty()) {
+                                                val tags=(palace.majorStars+palace.minorStars).mapNotNull { star -> fly.indexOf(star[0]).takeIf { it>=0 }?.let { "飞"+ziweiMutagens[it] } }
+                                                if(tags.isNotEmpty()) Text(tags.joinToString(" "),fontSize=8.5.sp,color=Color(0xFF966F38))
                                             }
-                                            val flyTags=ziweiStars(m["palace.$index.majorStars"])+ziweiStars(m["palace.$index.minorStars"])
-                                            val tags=flyTags.mapNotNull { star -> fly.indexOf(star[0]).takeIf { it>=0 }?.let { "飞"+ziweiMutagens[it] } }
-                                            if(tags.isNotEmpty()) Text(tags.joinToString(" "),fontSize=9.sp,color=Color(0xFF966F38))
-                                            Text("详情 ↗",Modifier.align(Alignment.End).clickable { selected=index;hasFocus=true;dialog=index }.padding(vertical=3.dp),fontSize=10.sp,color=p.muted)
+                                            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                                                Text(palace.decadalLabel,fontSize=9.sp,color=p.muted)
+                                                Text(if(palace.isBody) "身宫" else palace.changsheng,fontSize=9.sp,color=if(palace.isBody) p.secondary else p.muted,fontWeight=if(palace.isBody) FontWeight.SemiBold else FontWeight.Normal)
+                                            }
                                         }
                                     }
                                 }
                             } }
                         }
                     }
-                    Column(Modifier.align(Alignment.Center).width(w*2+gap).height(h*2+gap).padding(6.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterVertically)) {
-                        Text(scopeTitle,fontSize=10.sp,color=p.secondary)
-                        Text("✳",fontSize=29.sp,color=p.secondary)
-                        Text(record.input.title.ifBlank { "匿名命盘" },fontSize=16.sp,fontFamily=FontFamily.Serif,color=p.ink)
-                        Text(record.input.civil.take(10),fontSize=10.sp,color=p.muted)
-                        Text(m["fiveElementsClass"].orEmpty()+" · "+if(m["lateZiRollover"]=="true") "晚子时" else "${GanZhi.ZHI[m["timeIndex"]?.toIntOrNull()?.coerceIn(0,11) ?: 0]}时",fontSize=10.sp,color=p.muted)
-                        Text("当前宫位  "+displayZiweiName(m["palace.$selected.name"].orEmpty()),fontSize=10.sp,color=p.ink)
-                        Text("轻点宫位看关联\n点击「详情」展开",fontSize=9.sp,color=p.muted,textAlign=TextAlign.Center)
+                    Surface(
+                        Modifier.align(Alignment.Center).width(w*2+gap).height(h*2+gap),
+                        shape=RoundedCornerShape(9.dp),
+                        color=Color.White,
+                        border=BorderStroke(1.dp,p.border),
+                    ) {
+                        Column(Modifier.padding(6.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterVertically)) {
+                            Text(scopeTitle,fontSize=10.5.sp,fontWeight=FontWeight.Medium,color=p.secondary)
+                            Text("✳",fontSize=20.sp,color=p.secondary)
+                            Text(record.input.title.ifBlank { "匿名命盘" },fontSize=14.5.sp,fontFamily=FontFamily.Serif,fontWeight=FontWeight.SemiBold,color=p.ink)
+                            Text("${record.input.civil.take(10)} · ${if(m["lateZiRollover"]=="true") "晚子时" else "${GanZhi.ZHI[natalIndex.timeIndex.coerceIn(0,11)]}时"}",fontSize=10.sp,color=p.muted,textAlign=TextAlign.Center)
+                            Surface(color=p.tint,shape=RoundedCornerShape(999.dp)) {
+                                Text("当前：${palaces[selected].name}",Modifier.padding(horizontal=8.dp,vertical=2.dp),fontSize=10.sp,fontWeight=FontWeight.Medium,color=p.primary)
+                            }
+                        }
                     }
                 }
-                Text("● 当前宫位     ◌ 三方四正     禄 · 权 · 科 · 忌",fontSize=9.sp,color=p.muted)
-                OutlinedButton(onClick={hasFocus=true;dialog=selected},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(8.dp)) { Text("查看${displayZiweiName(m["palace.$selected.name"].orEmpty())}完整信息 ↗",fontSize=12.sp) }
+                WebCompactActionButton("查看${palaces[selected].name}完整信息 ↗",{hasFocus=true;dialog=selected},Modifier.fillMaxWidth())
             }
         }
-        WebCard {
-            Text("EXPLORE A LITTLE DEEPER",fontSize=10.sp,color=p.secondary)
-            WebSectionTitle("看见结构，再聊细节。")
-            Text("把盘面与自己的生活经验放在一起，从一个关心的问题开始。当前命盘会随对话一起带入。",fontSize=13.sp,color=p.muted,lineHeight=22.sp)
-            WebPrimaryButton("带着这张盘，问问 AI ↗",onAsk)
-            Text("传统文化探索 · 供交流与参考",fontSize=10.sp,color=p.muted)
-        }
         WebCard("运限时间轴") {
-            ZiweiTimeline(record,flow,target,mode,engine) { nextMode,next -> mode=nextMode;dateText=next.toString();selected=soul;hasFocus=false }
+            ZiweiTimeline(record.id,natalIndex,palaces,flow,target,mode,engine) { nextMode,next ->
+                mode=nextMode;dateText=next.toString()
+            }
         }
     }
     dialog?.let { index -> AlertDialog(onDismissRequest={dialog=null},title={Text("宫位完整信息",fontFamily=FontFamily.Serif)},text={
@@ -164,21 +242,27 @@ private val ziweiScopePrefix=mapOf("decadal" to "大","age" to "小","yearly" to
 private val ziweiMutagens=listOf("禄","权","科","忌")
 private fun displayZiweiName(name:String)=if(name=="仆役") "交友" else name
 private fun ziweiStars(value:String?)=value.orEmpty().split(',').filter { it.isNotBlank() }.map { it.split(':') }
-@Composable private fun ZiweiInfo(label:String,value:String) {
-    val p=LocalWebPalette.current
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        Text(label,Modifier.width(if(label=="命主 / 身主") 64.dp else 34.dp),fontSize=10.sp,color=p.muted)
-        Text(value,fontSize=12.sp,color=p.ink)
+
+@Composable private fun ZiweiMutagenChip(tag:String) {
+    val (bg,fg)=when {
+        tag.endsWith("禄") -> Color(0xFFE3F5EC) to Color(0xFF13734A)
+        tag.endsWith("权") -> Color(0xFFE6EDFB) to Color(0xFF2851A3)
+        tag.endsWith("科") -> Color(0xFFE2F4F4) to Color(0xFF107073)
+        else -> Color(0xFFFBE9E4) to Color(0xFFAD3F28)
+    }
+    Surface(color=bg,shape=RoundedCornerShape(4.dp)) {
+        Text(tag,Modifier.padding(horizontal=3.dp,vertical=1.dp),fontSize=9.sp,fontWeight=FontWeight.SemiBold,color=fg)
     }
 }
 @Composable private fun ZiweiStarLine(star:List<String>,scope:ZiweiScope?,compact:Boolean=false) {
     val p=LocalWebPalette.current
     val natalTag=star.getOrNull(2).orEmpty();val flowTag=scope?.transformations?.indexOf(star[0]) ?: -1
     FlowRow(horizontalArrangement=Arrangement.spacedBy(2.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-        Text(star[0],fontSize=if(compact) 14.sp else 17.sp,fontFamily=FontFamily.Serif,color=p.ink)
-        Text(star.getOrNull(1).orEmpty(),fontSize=9.sp,color=p.muted)
-        if(natalTag.isNotEmpty()) Text(natalTag,fontSize=9.sp,color=if(natalTag=="忌") Color(0xFF986036) else p.accent)
-        if(flowTag>=0) Text(ziweiScopePrefix[scope?.key].orEmpty()+ziweiMutagens[flowTag],fontSize=9.sp,color=p.primary)
+        Text(star[0],fontSize=if(compact) 12.5.sp else 15.5.sp,fontFamily=FontFamily.Serif,fontWeight=FontWeight.SemiBold,color=p.ink)
+        val br=star.getOrNull(1).orEmpty()
+        if(br.isNotEmpty()) Text(br,fontSize=9.5.sp,color=p.muted)
+        if(natalTag.isNotEmpty()) ZiweiMutagenChip(natalTag)
+        if(flowTag>=0) ZiweiMutagenChip(ziweiScopePrefix[scope?.key].orEmpty()+ziweiMutagens[flowTag])
     }
 }
 @Composable private fun ZiweiPalaceDetails(natal:ChartResult,index:Int,scope:ZiweiScope?,flow:ZiweiFlow?,mode:String,engine:ZiweiHoroscope,fly:List<String>) {
@@ -225,43 +309,199 @@ private fun ziweiStars(value:String?)=value.orEmpty().split(',').filter { it.isN
     Text("飞化：$flyText",fontSize=12.sp,color=Color(0xFF966F38),lineHeight=21.sp)
 }
 
-@Composable private fun ZiweiTimeline(record:SavedChart,flow:ZiweiFlow?,target:LocalDateTime,mode:String,engine:ZiweiHoroscope,onSelect:(String,LocalDateTime)->Unit) {
-    val m=record.result.metadata
-    val decades=(0..11).map { i -> i to m.getValue("palace.$i.decadal").split(',').map(String::toInt) }.sortedBy { it.second[0] }
-    ZiweiTimelineRow("大限",decades.indexOfFirst { it.first==flow?.scopes?.get("decadal")?.index }) { decades.forEach { (i,range) ->
-        val date=runCatching { engine.dateForAge(record.result,range[0]) }.getOrNull()
-        if(date!=null && date.year in 1900..2099) ZiweiTimelineItem("${range[0]}–${range[1]} 岁",displayZiweiName(m["palace.$i.name"].orEmpty())+" "+m["palace.$i.stemBranch"],flow?.scopes?.get("decadal")?.index==i) {
-            onSelect(if(mode=="decadal" && flow?.scopes?.get("decadal")?.index==i) "origin" else "decadal",if(flow?.scopes?.get("decadal")?.index==i) target else date.atStartOfDay())
+@Composable private fun ZiweiTimeline(
+    recordId: String,
+    natalIndex: ZiweiNatalIndex,
+    palaces: List<ZiweiPalaceUi>,
+    flow: ZiweiFlow?,
+    target: LocalDateTime,
+    mode: String,
+    engine: ZiweiHoroscope,
+    onSelect: (String, LocalDateTime) -> Unit,
+) {
+    val decadeItems = remember(recordId, natalIndex, palaces) {
+        val sorted = palaces.sortedBy { it.decadalStart }
+        val list = mutableListOf<ZiweiDecadeItem>()
+        val firstStart = sorted.first().decadalStart
+        if (firstStart > 1) {
+            list += ZiweiDecadeItem(
+                palaceIndex = -1,
+                isChildhood = true,
+                startAge = 1,
+                endAge = firstStart - 1,
+                title = "1–${firstStart - 1} 岁",
+                subtitle = "童限",
+                startDate = engine.dateForAgeOrNull(natalIndex, 1),
+            )
         }
-    } }
-    val range=decades.firstOrNull { it.first==flow?.scopes?.get("decadal")?.index }?.second
-    if(range!=null && mode!="origin") ZiweiTimelineRow("流年",(flow?.nominalAge ?: range[0])-range[0]) { (range[0]..range[1]).forEach { age ->
-        val date=runCatching { engine.dateForAge(record.result,age) }.getOrNull()
-        if(date!=null && date.year in 1900..2099) ZiweiTimelineItem("${date.year} · $age 岁",GanZhi.at(CalendarEngine().lunar(date).year-4),mode!="origin" && mode!="decadal" && flow?.nominalAge==age) { onSelect(if(mode=="yearly" && flow?.nominalAge==age) "decadal" else "yearly",if(mode=="yearly" && flow?.nominalAge==age) target else date.atStartOfDay()) }
-    } }
-    if(flow!=null && mode in listOf("yearly","monthly","daily")) {
-        val months=remember(flow.lunar.year) { engine.months(flow.lunar.year) }
-        ZiweiTimelineRow("流月",months.indexOfFirst { it.month==flow.lunar.month && it.leap==flow.lunar.isLeap }) { months.forEach { month ->
-            val active=flow.lunar.month==month.month && flow.lunar.isLeap==month.leap
-            val sample=runCatching { engine.calculate(record.result,month.start.atStartOfDay()) }.getOrNull()
-            ZiweiTimelineItem((if(month.leap) "闰" else "")+"${month.month}月",if(active) flow.scopes.getValue("monthly").stemBranch else sample?.scopes?.get("monthly")?.stemBranch.orEmpty(),mode in listOf("monthly","daily") && active) { onSelect(if(active && mode in listOf("monthly","daily")) "yearly" else "monthly",if(active && mode in listOf("monthly","daily")) target else month.start.atStartOfDay()) }
-        } }
+        sorted.forEach { pal ->
+            list += ZiweiDecadeItem(
+                palaceIndex = pal.index,
+                isChildhood = false,
+                startAge = pal.decadalStart,
+                endAge = pal.decadalEnd,
+                title = "${pal.decadalStart}–${pal.decadalEnd} 岁",
+                subtitle = "${pal.name} ${pal.stemBranch}",
+                startDate = engine.dateForAgeOrNull(natalIndex, pal.decadalStart),
+            )
+        }
+        list
+    }
+    val activeDecadeIndex = if (mode == "origin" || flow == null) -1 else {
+        decadeItems.indexOfFirst { item ->
+            if (item.isChildhood) flow.childhood
+            else !flow.childhood && flow.scopes["decadal"]?.index == item.palaceIndex
+        }
+    }
+    val activeDecade = decadeItems.getOrNull(activeDecadeIndex)
+    val decadeEntries = remember(decadeItems) {
+        decadeItems.map { item ->
+            ZiweiTimelineEntry("d-${item.startAge}-${item.endAge}", item.title, item.subtitle, item.startDate)
+        }
+    }
+    ZiweiTimelineRow("大限", decadeEntries, activeDecadeIndex) { idx ->
+        val item = decadeItems[idx]
+        val isActive = idx == activeDecadeIndex
+        if (mode == "decadal" && isActive) {
+            onSelect("origin", target)
+        } else {
+            val keepCurrent = flow != null && flow.childhood == item.isChildhood && flow.nominalAge in item.startAge..item.endAge
+            val nextDate = if (keepCurrent) target else item.startDate?.atStartOfDay() ?: return@ZiweiTimelineRow
+            onSelect("decadal", nextDate)
+        }
+    }
+
+    if (mode != "origin" && activeDecade != null) {
+        val yearEntries = remember(recordId, natalIndex, activeDecade) {
+            (activeDecade.startAge..activeDecade.endAge).map { age ->
+                val lunarYear = natalIndex.birthLunar.year + age - 1
+                val date = engine.dateForAgeOrNull(natalIndex, age)
+                val label = date?.let { "${it.year} · ${age}岁" } ?: "$lunarYear · ${age}岁"
+                ZiweiTimelineEntry("y-$age", label, GanZhi.at(lunarYear - 4), date)
+            }
+        }
+        val activeYearIndex = flow?.let { it.nominalAge - activeDecade.startAge } ?: -1
+        val yearSelectedIndex = if (mode == "decadal") -1 else activeYearIndex
+        ZiweiTimelineRow("流年", yearEntries, yearSelectedIndex) { idx ->
+            val entry = yearEntries[idx]
+            val age = activeDecade.startAge + idx
+            if (mode == "yearly" && flow?.nominalAge == age) {
+                onSelect("decadal", target)
+            } else {
+                val nextDate = entry.date?.atStartOfDay() ?: return@ZiweiTimelineRow
+                onSelect("yearly", nextDate)
+            }
+        }
+    }
+
+    if (flow != null && mode in listOf("yearly", "monthly", "daily")) {
+        val lunarYear = flow.lunar.year
+        val months = remember(recordId, lunarYear) { engine.months(lunarYear) }
+        val activeMonthIndex = months.indexOfFirst { it.month == flow.lunar.month && it.leap == flow.lunar.isLeap }
+        val monthEntries = remember(months, lunarYear, activeMonthIndex, flow.lunar.day, flow.lunar.isLeap) {
+            months.mapIndexed { i, m ->
+                val gz = if (i == activeMonthIndex && flow.lunar.isLeap && flow.lunar.day > 15) {
+                    flow.scopes["monthly"]?.stemBranch ?: engine.monthStemBranch(lunarYear, m.month, m.leap, 16)
+                } else {
+                    engine.monthStemBranch(lunarYear, m.month, m.leap, 1)
+                }
+                ZiweiTimelineEntry(
+                    key = "m-$lunarYear-${m.month}-${m.leap}",
+                    title = (if (m.leap) "闰" else "") + "${m.month}月",
+                    subtitle = gz,
+                    date = m.start,
+                )
+            }
+        }
+        val monthSelectedIndex = if (mode == "yearly") -1 else activeMonthIndex
+        ZiweiTimelineRow("流月", monthEntries, monthSelectedIndex) { idx ->
+            val m = months[idx]
+            val isActive = idx == activeMonthIndex
+            if (isActive && mode in listOf("monthly", "daily")) {
+                onSelect("yearly", target)
+            } else {
+                onSelect("monthly", m.start.atStartOfDay())
+            }
+        }
+
+        if (mode in listOf("monthly", "daily")) {
+            val activeMonth = months.getOrNull(activeMonthIndex)
+            if (activeMonth != null) {
+                val dayEntries = remember(recordId, lunarYear, activeMonth.month, activeMonth.leap) {
+                    (1..activeMonth.days).map { day ->
+                        val solar = activeMonth.start.plusDays((day - 1).toLong())
+                        ZiweiTimelineEntry(
+                            key = "day-$lunarYear-${activeMonth.month}-${activeMonth.leap}-$day",
+                            title = BaziTransit.lunarDay(day),
+                            subtitle = "${solar.monthValue}/${solar.dayOfMonth}",
+                            date = solar,
+                        )
+                    }
+                }
+                val activeDayIndex = flow.lunar.day - 1
+                val daySelectedIndex = if (mode == "monthly") -1 else activeDayIndex
+                ZiweiTimelineRow("流日", dayEntries, daySelectedIndex) { idx ->
+                    val entry = dayEntries[idx]
+                    val day = idx + 1
+                    if (mode == "daily" && flow.lunar.day == day) {
+                        onSelect("monthly", target)
+                    } else {
+                        val nextDate = entry.date?.atStartOfDay() ?: return@ZiweiTimelineRow
+                        onSelect("daily", nextDate)
+                    }
+                }
+            }
+        }
     }
 }
-@Composable private fun ZiweiTimelineRow(title:String,activeIndex:Int=0,content:@Composable RowScope.()->Unit) {
-    val p=LocalWebPalette.current
-    val scroll=rememberScrollState();val density=LocalDensity.current
-    LaunchedEffect(activeIndex) { scroll.scrollTo(with(density) { (92.dp*activeIndex.coerceAtLeast(0)).roundToPx() }) }
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),verticalAlignment=Alignment.CenterVertically) {
-        Text(title,Modifier.width(44.dp),fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=p.ink)
-        Row(Modifier.weight(1f).horizontalScroll(scroll),horizontalArrangement=Arrangement.spacedBy(6.dp),content=content)
+
+@Composable private fun ZiweiTimelineRow(
+    title: String,
+    items: List<ZiweiTimelineEntry>,
+    activeIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val p = LocalWebPalette.current
+    val listState = rememberLazyListState()
+    LaunchedEffect(activeIndex, items.size) {
+        if (activeIndex in items.indices) listState.animateScrollToItem(activeIndex)
     }
-}
-@Composable private fun ZiweiTimelineItem(title:String,subtitle:String,selected:Boolean,onClick:()->Unit) {
-    val p=LocalWebPalette.current
-    Surface(Modifier.width(86.dp).clickable(role=Role.Button,onClick=onClick),shape=RoundedCornerShape(8.dp),color=if(selected) p.tint else Color.White,border=BorderStroke(1.dp,if(selected) p.primary else p.border)) {
-        Column(Modifier.padding(horizontal=8.dp,vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)) {
-            Text(title,fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=p.ink);Text(subtitle,fontSize=10.sp,color=p.muted)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.width(38.dp), fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = p.muted)
+        LazyRow(
+            state = listState,
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            itemsIndexed(items, key = { _, item -> item.key }) { i, item ->
+                val selected = i == activeIndex
+                Surface(
+                    modifier = Modifier.width(82.dp).clickable(enabled = item.enabled, role = Role.Button) { onSelect(i) },
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (selected) p.tint else p.background.copy(alpha = if (item.enabled) 0.55f else 0.25f),
+                    border = BorderStroke(1.dp, if (selected) p.primary else p.border.copy(alpha = if (item.enabled) 0.7f else 0.4f)),
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            item.title,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (!item.enabled) p.muted.copy(alpha = 0.5f) else if (selected) p.primary else p.ink,
+                            maxLines = 1,
+                        )
+                        Text(
+                            item.subtitle,
+                            fontSize = 9.5.sp,
+                            color = if (!item.enabled) p.muted.copy(alpha = 0.45f) else p.muted,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
         }
     }
 }

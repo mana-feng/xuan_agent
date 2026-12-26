@@ -4,7 +4,9 @@ package com.xuan.app
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
@@ -24,6 +27,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +58,7 @@ private val mySubpages = setOf("history", "chatHistory", "settings", "appearance
  val scroll=rememberLazyListState();val snackbar=remember {SnackbarHostState()}
  val clipboard=LocalClipboardManager.current
  var chatLaunchedPage by rememberSaveable {mutableStateOf<String?>(null)}
+ var openedFromHistory by rememberSaveable { mutableStateOf(false) }
  var exportChartId by rememberSaveable{mutableStateOf<String?>(null)};var exportChatId by rememberSaveable{mutableStateOf<String?>(null)}
  // Freeze the record and selected Ziwei view before opening the external picker.
  // JSON strings are saveable across Activity recreation while that picker is open.
@@ -74,6 +79,7 @@ private val mySubpages = setOf("history", "chatHistory", "settings", "appearance
  }
  fun navigate(page:String) {
   if (state.page != page) {
+   openedFromHistory = false
    chatLaunchedPage = null
    model.navigate(page)
   }
@@ -84,11 +90,23 @@ private val mySubpages = setOf("history", "chatHistory", "settings", "appearance
  }
  fun openHome() {
   if (state.page == state.chartType) return
+  openedFromHistory = false
   chatLaunchedPage = null
   if (state.showResult && state.result != null) model.viewResult()
   else navigate(state.chartType)
  }
- fun ask(){model.newChat(true);navigate("agent")}
+ fun returnToHistory() {
+  openedFromHistory = false
+  model.navigate("history")
+ }
+ fun editChart() {
+  openedFromHistory = false
+  model.editResult()
+ }
+ fun ask(){
+  model.newChat(true, ziweiView?.takeIf { it.recordId == state.result?.id })
+  navigate("agent")
+ }
  LaunchedEffect(state.notice){if(state.notice.isNotEmpty()){snackbar.showSnackbar(state.notice);model.clearNotice()}}
  LaunchedEffect(state.page,state.showResult,state.result){if(state.page!="agent") scroll.scrollToItem(0)}
  val viewingChart=state.showResult && state.page==state.chartType
@@ -103,14 +121,15 @@ private val mySubpages = setOf("history", "chatHistory", "settings", "appearance
  }
  BackHandler(viewingChart || state.page != START_PAGE) {
   when {
-   viewingChart -> model.editResult()
+   viewingChart && openedFromHistory -> returnToHistory()
+   viewingChart -> editChart()
    mySubpage -> navigate(if (chatChild) "agent" else "my")
    activeTab != "home" -> openHome()
    else -> navigate(START_PAGE)
   }
  }
  CompositionLocalProvider(LocalWebPalette provides p) {
-  MaterialTheme(colorScheme=lightColorScheme(primary=p.primary,onPrimary=Color.White,secondary=p.secondary,tertiary=p.accent,background=p.background,surface=Color.White,surfaceVariant=p.tint,onSurface=p.ink,onSurfaceVariant=p.muted,outline=p.border),typography=Typography(bodyLarge=androidx.compose.ui.text.TextStyle(fontSize=14.sp,lineHeight=23.sp),bodyMedium=androidx.compose.ui.text.TextStyle(fontSize=13.sp,lineHeight=22.sp),titleLarge=androidx.compose.ui.text.TextStyle(fontFamily=FontFamily.Serif,fontSize=22.sp))) {
+  MaterialTheme(colorScheme=lightColorScheme(primary=p.primary,onPrimary=Color.White,secondary=p.secondary,tertiary=p.accent,background=p.background,surface=Color.White,surfaceVariant=p.tint,onSurface=p.ink,onSurfaceVariant=p.muted,outline=p.border),typography=Typography(bodyLarge=androidx.compose.ui.text.TextStyle(fontSize=14.sp,lineHeight=20.sp),bodyMedium=androidx.compose.ui.text.TextStyle(fontSize=13.sp,lineHeight=19.sp),titleLarge=androidx.compose.ui.text.TextStyle(fontFamily=FontFamily.Serif,fontSize=19.sp))) {
    Scaffold(
     containerColor = p.background,
     snackbarHost = { SnackbarHost(snackbar) },
@@ -121,16 +140,39 @@ private val mySubpages = setOf("history", "chatHistory", "settings", "appearance
      Surface(color = Color.White) {
       Column {
        Row(
-        Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
        ) {
-        if (mySubpage) {
+        val backToRecords = viewingChart && openedFromHistory
+        if (mySubpage || backToRecords) {
          IconButton(
-          onClick = { navigate(if (chatChild) "agent" else "my") },
-          modifier = Modifier.semantics { contentDescription = if (chatChild) "返回 AI" else "返回我的" },
-         ) { Text("‹", fontSize = 27.sp, color = p.ink) }
+          onClick = { if (backToRecords) returnToHistory() else navigate(if (chatChild) "agent" else "my") },
+          modifier = Modifier.semantics {
+           contentDescription = if (backToRecords) "返回排盘记录" else if (chatChild) "返回 AI" else "返回我的"
+          },
+         ) { Text("‹", fontSize = 24.sp, color = p.ink) }
         }
-        Text(pageLabels[state.page].orEmpty(), fontSize = 13.sp, color = p.ink, modifier = Modifier.weight(1f))
+        Text(pageLabels[state.page].orEmpty(), fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = p.ink, modifier = Modifier.weight(1f))
+        if (activeTab == "home") {
+         val statusLabel = if (viewingChart) {
+          when (state.result?.result?.type) {
+           "bazi" -> "八字命盘"
+           "ziwei" -> "紫微命盘"
+           "liuyao" -> "六爻卦象"
+           else -> "奇门九宫"
+          }
+         } else {
+          when (state.chartType) {
+           "bazi" -> "八字排盘"
+           "ziwei" -> "紫微排盘"
+           "liuyao" -> "六爻起卦"
+           else -> "奇门遁甲"
+          }
+         }
+         Surface(color = p.tint.copy(alpha = 0.7f), shape = RoundedCornerShape(999.dp)) {
+          Text(statusLabel, Modifier.padding(horizontal = 9.dp, vertical = 3.dp), fontSize = 11.sp, fontWeight = FontWeight.Medium, color = p.muted)
+         }
+        }
         if (chatScreen) {
          TextButton(onClick = { openFromChat("chatHistory") }) { Text("记录", fontSize = 13.sp) }
          TextButton(onClick = { model.newChat() }, enabled = !state.sending && !state.chatUnsaved) {
@@ -154,7 +196,7 @@ private val mySubpages = setOf("history", "chatHistory", "settings", "appearance
       openHistory = { openFromChat("history") },
       modifier = Modifier.padding(padding).consumeWindowInsets(padding).imePadding(),
      )
-    } else LazyColumn(state=scroll,modifier=Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),contentPadding=PaddingValues(horizontal=16.dp,vertical=23.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+    } else LazyColumn(state=scroll,modifier=Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),contentPadding=PaddingValues(horizontal=14.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
      if(state.error.isNotEmpty()) item {Surface(color=MaterialTheme.colorScheme.errorContainer,shape=RoundedCornerShape(10.dp)){Column(Modifier.padding(14.dp)){Text(state.error,color=MaterialTheme.colorScheme.onErrorContainer,fontSize=12.sp,lineHeight=21.sp);TextButton(onClick=model::clearError){Text("知道了")}}}}
      if (activeTab == "home") item {
       val modules = listOf("liuyao" to "六爻", "bazi" to "八字", "ziwei" to "紫微", "qimen" to "奇门")
@@ -166,35 +208,107 @@ private val mySubpages = setOf("history", "chatHistory", "settings", "appearance
       when(state.page) {
        "my" -> MyPage(state, ::navigate)
        "appearance" -> AppearancePage(p.id, model::setPalette)
-       "history","chatHistory"->WebHistoryPage(state,model,{model.openRecord(it)},{model.openChat(it);model.navigate("agent")},{exportChartId=null;exportChatId=null;exporter.launch("玄学AI-本机备份.json")},{importer.launch(arrayOf("application/json","text/plain"))},{r->exportChartId=r.id;exportChatId=null;exporter.launch("玄学AI-排盘-${r.id.take(8)}.json")},{c->exportChartId=null;exportChatId=c.id;exporter.launch("玄学AI-对话-${c.id.take(8)}.json")},{if(state.page=="chatHistory") navigate("agent") else openHome()}, chatOnly=state.page=="chatHistory")
+       "history", "chatHistory" -> WebHistoryPage(
+        state, model,
+        openRecord = { openedFromHistory = true; model.openRecord(it) },
+        openChat = { model.openChat(it); navigate("agent") },
+        exportAll = { exportChartId = null; exportChatId = null; exporter.launch("玄学AI-本机备份.json") },
+        importAll = { importer.launch(arrayOf("*/*")) },
+        exportChart = { exportChartId = it.id; exportChatId = null; exporter.launch("玄学AI-排盘-${it.id.take(8)}.json") },
+        exportChat = { exportChartId = null; exportChatId = it.id; exporter.launch("玄学AI-对话-${it.id.take(8)}.json") },
+        startExploring = { if (state.page == "chatHistory") navigate("agent") else openHome() },
+        chatOnly = state.page == "chatHistory",
+       )
        "settings"->WebSettingsPage(state,model,model::clearConfig)
        "about"->WebAboutPage()
        else->if(state.showResult && state.result!=null) {
         val record=state.result!!
         var showExternalAi by rememberSaveable(record.id) { mutableStateOf(false) }
         if (showExternalAi) ExternalAiDialog(record, ziweiView?.takeIf { it.recordId == record.id }) { showExternalAi = false }
-        Column(verticalArrangement=Arrangement.spacedBy(16.dp)) {
-         WebHeading(when(record.result.type){"bazi"->"八字命盘";"ziwei"->"紫微命盘";"liuyao"->"六爻卦象";else->"奇门 · 九宫总览"},when(record.result.type){"bazi"->"从四柱结构出发，理解五行、十神与大运节律。";"ziwei"->"在十二宫与星曜之间，寻找人生的不同面向。";"liuyao"->"一次占问，一份当下的记录。";else->"把问题安放在此刻，从九宫之间找到思路。"})
-         FlowRow(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-          OutlinedButton(onClick=model::editResult,contentPadding=PaddingValues(10.dp)){Text(if(record.result.type=="liuyao") "返回起卦" else if(record.result.type=="qimen")"修改起局" else "修改信息",fontSize=11.sp)}
-          OutlinedButton(onClick={
-           try {
-            if(record.result.type=="liuyao") clipboard.setText(AnnotatedString(LiuyaoExport.text(record)))
-            else {
-            val payload=if(record.result.type=="ziwei") {
-             val view=ziweiView?.takeIf {it.recordId==record.id}?:error("命盘视图尚未就绪，请稍后重试")
-             ZiweiExport.payload(record,view)
-            } else null
-            toonRecordJson=Gson().toJson(record);toonPayloadJson=payload?.toString()
-            toonExporter.launch("玄学AI-${record.result.type}-${record.id.take(8)}.toon")
+        Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          val editLabel = when (record.result.type) {
+           "liuyao" -> "返回起卦"
+           "qimen" -> "修改起局"
+           else -> "修改信息"
+          }
+          // Row 1: AI Hero Action Bar
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+           Surface(
+            modifier = Modifier.weight(1f).height(40.dp).clickable(role = Role.Button, onClick = ::ask),
+            shape = RoundedCornerShape(10.dp),
+            color = Color.Transparent,
+           ) {
+            Box(
+             Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(p.primary, p.accent))),
+             contentAlignment = Alignment.Center,
+            ) {
+             Text("✦ 携盘问 AI ↗", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
-           } catch(e:Exception) {model.reportError(e.message?:"导出失败，请重试")}
-          },contentPadding=PaddingValues(10.dp)){Text(if(record.result.type=="liuyao")"复制排盘" else "导出 TOON",fontSize=11.sp)}
-          OutlinedButton(onClick={ showExternalAi = true },contentPadding=PaddingValues(10.dp)){Text("其他 AI 解读",fontSize=11.sp)}
-          Button(onClick=model::saveResult,enabled=!state.busy,contentPadding=PaddingValues(10.dp),shape=RoundedCornerShape(8.dp)){Text(if(state.records.any{it.id==record.id})"更新本地记录" else "保存到本机",fontSize=11.sp)}
-          if(record.result.type=="qimen") Button(onClick=::ask,contentPadding=PaddingValues(10.dp),shape=RoundedCornerShape(8.dp)){Text("携盘问 AI ↗",fontSize=11.sp)}
+           }
+           Surface(
+            modifier = Modifier.height(40.dp).clickable(role = Role.Button) { showExternalAi = true },
+            shape = RoundedCornerShape(10.dp),
+            color = p.tint,
+            border = BorderStroke(1.dp, p.primary.copy(alpha = 0.22f)),
+           ) {
+            Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+             Text("其他 AI 解读", color = p.primary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+           }
+          }
+          // Row 2: Quiet Utility Strip
+          Surface(
+           modifier = Modifier.fillMaxWidth().height(36.dp),
+           shape = RoundedCornerShape(10.dp),
+           color = Color.White,
+           border = BorderStroke(1.dp, p.border),
+           shadowElevation = 0.5.dp,
+          ) {
+           Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+             Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button, onClick = ::editChart),
+             contentAlignment = Alignment.Center,
+            ) {
+             Text(editLabel, fontSize = 12.5.sp, color = p.ink, maxLines = 1)
+            }
+            Box(Modifier.width(1.dp).height(14.dp).background(p.border))
+            Box(
+             Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button) {
+              try {
+               if (record.result.type == "liuyao") clipboard.setText(AnnotatedString(LiuyaoExport.text(record)))
+               else {
+                val payload = if (record.result.type == "ziwei") {
+                 val view = ziweiView?.takeIf { it.recordId == record.id } ?: error("命盘视图尚未就绪，请稍后重试")
+                 ZiweiExport.payload(record, view)
+                } else null
+                toonRecordJson = Gson().toJson(record)
+                toonPayloadJson = payload?.toString()
+                toonExporter.launch("玄学AI-${record.result.type}-${record.id.take(8)}.toon")
+               }
+              } catch (e: Exception) { model.reportError(e.message ?: "导出失败，请重试") }
+             },
+             contentAlignment = Alignment.Center,
+            ) {
+             Text(if (record.result.type == "liuyao") "复制排盘" else "导出 TOON", fontSize = 12.5.sp, color = p.ink, maxLines = 1)
+            }
+            Box(Modifier.width(1.dp).height(14.dp).background(p.border))
+            Box(
+             Modifier.weight(1f).fillMaxHeight().clickable(enabled = !state.busy, role = Role.Button, onClick = model::saveResult),
+             contentAlignment = Alignment.Center,
+            ) {
+             Text(
+              if (state.records.any { it.id == record.id }) "更新本地记录" else "保存到本机",
+              fontSize = 12.5.sp,
+              fontWeight = FontWeight.Medium,
+              color = p.primary.copy(alpha = if (!state.busy) 1f else 0.45f),
+              maxLines = 1,
+             )
+            }
+           }
+          }
          }
-         when(record.result.type){"bazi"->WebBaziResult(record,::ask);"ziwei"->WebZiweiResult(record,::ask,state.ziweiFocus,onViewChange={ziweiView=it});"qimen"->WebQimenResult(record,::ask);"liuyao"->WebLiuyaoResult(record,::ask)}
+         when(record.result.type){"bazi"->WebBaziResult(record);"ziwei"->WebZiweiResult(record,state.ziweiFocus,onViewChange={ziweiView=it});"qimen"->WebQimenResult(record);"liuyao"->WebLiuyaoResult(record)}
         }
        } else WebChartForm(state,model,::navigate)
       }
@@ -208,32 +322,31 @@ private val mySubpages = setOf("history", "chatHistory", "settings", "appearance
 @Composable
 private fun XuanBottomBar(selectedRoute: String, navigate: (String) -> Unit) {
     val p = LocalWebPalette.current
-    Column {
-        HorizontalDivider(color = p.border)
-        NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
-            appTabs.forEach { tab ->
-                val selected = selectedRoute == tab.route
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { navigate(tab.route) },
-                    icon = {
-                        Box(Modifier.size(28.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-                            val iconColor = if (selected) p.primary else p.muted
+    Surface(color = Color.White) {
+        Column {
+            HorizontalDivider(color = p.border)
+            Row(
+                Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                appTabs.forEach { tab ->
+                    val selected = selectedRoute == tab.route
+                    val tint = if (selected) p.primary else p.muted
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().clickable { navigate(tab.route) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    ) {
+                        Box(Modifier.size(22.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
                             when (tab.route) {
-                                "home" -> HomeTabIcon(iconColor)
-                                "my" -> MyTabIcon(iconColor)
-                                else -> Text(tab.symbol, fontSize = 22.sp)
+                                "home" -> HomeTabIcon(tint)
+                                "my" -> MyTabIcon(tint)
+                                else -> Text(tab.symbol, fontSize = 19.sp, color = tint)
                             }
                         }
-                    },
-                    label = {
-                        Text(tab.label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = p.primary, selectedTextColor = p.primary, indicatorColor = p.tint,
-                        unselectedIconColor = p.muted, unselectedTextColor = p.muted,
-                    ),
-                )
+                        Text(tab.label, fontSize = 11.sp, color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                    }
+                }
             }
         }
     }
@@ -241,7 +354,7 @@ private fun XuanBottomBar(selectedRoute: String, navigate: (String) -> Unit) {
 
 @Composable
 private fun HomeTabIcon(color: Color) {
-    Canvas(Modifier.size(23.dp)) {
+    Canvas(Modifier.size(20.dp)) {
         val house = Path().apply {
             moveTo(size.width * .16f, size.height * .47f)
             lineTo(size.width * .5f, size.height * .16f)
@@ -260,7 +373,7 @@ private fun HomeTabIcon(color: Color) {
 
 @Composable
 private fun MyTabIcon(color: Color) {
-    Canvas(Modifier.size(23.dp)) {
+    Canvas(Modifier.size(20.dp)) {
         val line = 1.6.dp.toPx()
         drawCircle(color, radius = size.width * .135f, center = Offset(size.width * .5f, size.height * .28f), style = Stroke(line))
         drawArc(
@@ -275,7 +388,7 @@ private fun MyTabIcon(color: Color) {
 @Composable
 private fun MyPage(state: AppState, navigate: (String) -> Unit) {
     val p = LocalWebPalette.current
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WebCard("记录") {
             MyEntry("◷", "排盘记录", "本机已保存 "+state.records.size+" 张盘") { navigate("history") }
             HorizontalDivider(color = p.border)
@@ -310,13 +423,13 @@ private fun AppearancePage(selected: String, select: (String) -> Unit) {
 private fun MyEntry(symbol: String, title: String, description: String, onClick: () -> Unit) {
     val p = LocalWebPalette.current
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick).padding(vertical = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp).clickable(onClick = onClick).padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(color = p.tint, shape = RoundedCornerShape(8.dp)) {
-            Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                Text(symbol, Modifier.clearAndSetSemantics {}, fontSize = 17.sp, color = p.primary)
+            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                Text(symbol, Modifier.clearAndSetSemantics {}, fontSize = 16.sp, color = p.primary)
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

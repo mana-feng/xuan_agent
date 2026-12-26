@@ -1,7 +1,9 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class,androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.xuan.app
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -13,8 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,68 +46,118 @@ private val formSubtitles=mapOf("bazi" to "从出生时刻出发，了解你的�
    model.editForm(input.copy(civil=civil))
   }catch(e:Exception){model.reportError(e.message?:"请核对日期")}
  }
- Column(verticalArrangement=Arrangement.spacedBy(16.dp)) {
-  WebHeading(formTitles[type].orEmpty(),formSubtitles[type].orEmpty())
-  if(state.result!=null) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-   Text(if(state.editingId!=null) "正在修改当前记录" else "填写信息，开始新的探索",fontSize=11.sp,color=p.muted)
-   TextButton(onClick=model::resetForm) {Text(if(type in listOf("bazi","ziwei")) "新建命盘" else "新建${if(type=="qimen")"起局" else "卦象"}",fontSize=12.sp)}
-  }
-  Surface(color=p.tint,shape=RoundedCornerShape(5.dp)) { Text(when(type){"bazi"->"BAZI · FOUR PILLARS";"ziwei"->"ZIWEI · ASTROLOGY";"liuyao"->"LIUYAO · DIVINATION";else->"QIMEN DUNJIA"},Modifier.padding(horizontal=10.dp,vertical=6.dp),fontSize=9.sp,letterSpacing=1.sp,color=p.primary) }
-  if(type!="qimen") Row(Modifier.fillMaxWidth().padding(vertical=7.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-   listOf("1  填写信息","2  查看${if(type=="liuyao") "卦象" else "命盘"}","3  深入解读").forEachIndexed { i,text->Text(text,fontSize=11.sp,color=if(i==0)p.primary else p.muted) }
+ Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+  Text(formSubtitles[type].orEmpty(),fontSize=12.5.sp,color=p.muted,lineHeight=18.sp,modifier=Modifier.padding(horizontal=2.dp))
+  if(state.result!=null) Row(Modifier.fillMaxWidth().padding(horizontal=2.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+   Text(if(state.editingId!=null) "正在修改当前记录" else "填写信息，开始新的探索",fontSize=11.5.sp,color=p.muted)
+   Text(if(type in listOf("bazi","ziwei")) "新建命盘" else "新建${if(type=="qimen")"起局" else "卦象"}",fontSize=12.sp,fontWeight=FontWeight.Medium,color=p.primary,modifier=Modifier.clickable(onClick=model::resetForm).padding(horizontal=4.dp,vertical=2.dp))
   }
   WebCard {
-   WebSectionTitle(if(type=="qimen") "01  这一局，想问什么" else "${if(type in listOf("bazi","ziwei")) "人" else "问"}  基本信息")
    WebField(input.title,{model.editForm(input.copy(title=it.take(when(type){"bazi","ziwei"->30;"liuyao"->200;else->100})))},when(type){"bazi","ziwei"->"称呼  选填";"liuyao"->"想问的事";else->"问题或记录名称  选填"},when(type){"bazi","ziwei"->"怎么称呼你？";"liuyao"->"例如：这次合作的推进情况如何？";else->"例如：新项目应该如何安排？"},singleLine=type!="liuyao")
    if(type=="liuyao") {
-    Text("性别  选填",fontSize=13.sp,color=p.ink)
-    WebSegments(listOf("未填写","男","女"),if(o.genderSet)input.gender+1 else 0){ choice->
-     model.editOptions(o.copy(genderSet=choice!=0));model.editForm(input.copy(gender=if(choice==2)1 else 0))
-    }
-   } else if(type!="qimen") { Text("性别",fontSize=13.sp,color=p.ink);WebSegments(listOf("男","女"),input.gender){model.editForm(input.copy(gender=it))} }
-   HorizontalDivider(Modifier.padding(vertical=3.dp),color=p.border)
-   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-    Text(if(type in listOf("bazi","ziwei")) "出生时间" else if(type=="qimen") "起局时间" else "起卦时间",fontSize=17.sp,fontFamily=FontFamily.Serif,color=p.ink,modifier=Modifier.weight(1f))
-    Surface(shape=RoundedCornerShape(12.dp),color=p.tint) { Text(input.timeZone,Modifier.padding(horizontal=9.dp,vertical=5.dp),fontSize=9.sp,color=p.primary) }
-   }
-   if(type in listOf("bazi","ziwei")) { Text("历法",fontSize=13.sp,color=p.ink);WebSegments(listOf("阳历（公历）","阴历（农历）"),if(o.lunarInput)1 else 0){changeCalendar(it==1)} }
-   Column(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(p.tint,p.accent.copy(alpha=.08f))),RoundedCornerShape(11.dp)).padding(15.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-     Text("◷",fontSize=26.sp,color=p.primary)
-     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-      Text(if(o.useNow) "当前时间 · 自动更新" else if(o.lunarInput) "农历日期 · 精确到分钟" else "公历日期 · 精确到分钟",fontSize=10.sp,color=p.muted)
-      Text(input.civil.substringBefore(' ').replace("-"," / ")+(if(o.lunarInput && o.leap) " 闰月" else ""),fontSize=15.sp,color=p.ink)
-      Text(input.civil.substringAfter(' ',"00:00").take(if(type=="qimen")8 else 5),fontSize=28.sp,color=p.primary)
+    Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
+     Text("性别  选填",fontSize=12.5.sp,fontWeight=FontWeight.Medium,color=p.ink)
+     WebSegments(listOf("未填写","男","女"),if(o.genderSet)input.gender+1 else 0){ choice->
+      model.editOptions(o.copy(genderSet=choice!=0));model.editForm(input.copy(gender=if(choice==2)1 else 0))
      }
     }
-    HorizontalDivider(color=p.border)
-    OutlinedButton(onClick={dateOpen=true},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(7.dp),colors=ButtonDefaults.outlinedButtonColors(containerColor=Color.White)) { Text("修改时间",fontSize=12.sp) }
-    if(type in listOf("liuyao","qimen")) TextButton(onClick=model::restoreNow) { Text("恢复现在",fontSize=11.sp) }
-    val alternate=remember(input.civil,o.lunarInput,o.leap) { runCatching {
-     val solar=ChartDraft.resolve(input,o.copy(overlapChoice="earlier")).civil
-     if(o.lunarInput) "对应公历  ${solar.substringBefore(' ')}" else CalendarEngine().lunar(LocalDate.parse(solar.substringBefore(' '))).let { "对应农历  ${it.year}年${if(it.isLeap)"闰" else ""}${it.month}月${it.day}日" }
-    }.getOrDefault("请核对日期") }
-    HorizontalDivider(color=p.border)
-    Text(alternate,fontSize=12.sp,color=p.ink)
+   } else if(type in listOf("bazi","ziwei")) {
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+     Column(Modifier.weight(5f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+      Text("性别",fontSize=12.5.sp,fontWeight=FontWeight.Medium,color=p.ink)
+      WebSegments(listOf("男","女"),input.gender){model.editForm(input.copy(gender=it))}
+     }
+     Column(Modifier.weight(7f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+      Text("历法",fontSize=12.5.sp,fontWeight=FontWeight.Medium,color=p.ink)
+      WebSegments(listOf("公历","农历"),if(o.lunarInput)1 else 0){changeCalendar(it==1)}
+     }
+    }
    }
-   Text(if(type=="qimen") "默认使用现在，也可以指定需要回看的时刻。" else "请按所选历法填写日期，并核对对应日期。",fontSize=11.sp,lineHeight=19.sp,color=p.muted)
-   WebCalendarSettings(state,model)
+   HorizontalDivider(color=p.border.copy(alpha=0.7f))
+   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+    WebSectionTitle(if(type in listOf("bazi","ziwei")) "出生时间" else if(type=="qimen") "起局时间" else "起卦时间")
+    Surface(shape=RoundedCornerShape(999.dp),color=p.tint) { Text(input.timeZone,Modifier.padding(horizontal=8.dp,vertical=3.dp),fontSize=10.5.sp,fontWeight=FontWeight.Medium,color=p.primary) }
+   }
+   val alternate=remember(input.civil,o.lunarInput,o.leap) { runCatching {
+    val solar=ChartDraft.resolve(input,o.copy(overlapChoice="earlier")).civil
+    if(o.lunarInput) "对应公历  ${solar.substringBefore(' ')}" else CalendarEngine().lunar(LocalDate.parse(solar.substringBefore(' '))).let { "农历  ${it.year}年${if(it.isLeap)"闰" else ""}${it.month}月${it.day}日" }
+   }.getOrDefault("请核对日期") }
+   Column(
+    Modifier.fillMaxWidth().background(p.tint.copy(alpha=0.55f),RoundedCornerShape(11.dp)).border(1.dp,p.border.copy(alpha=0.7f),RoundedCornerShape(11.dp)).padding(horizontal=14.dp,vertical=12.dp),
+    verticalArrangement=Arrangement.spacedBy(8.dp),
+   ) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+      Row(verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+       Text(input.civil.substringAfter(' ',"00:00").take(if(type=="qimen")8 else 5),fontSize=22.sp,fontWeight=FontWeight.SemiBold,color=p.primary)
+       Text(input.civil.substringBefore(' ').replace("-","/")+(if(o.lunarInput && o.leap) " 闰" else ""),fontSize=12.5.sp,fontWeight=FontWeight.Medium,color=p.ink)
+      }
+      Text(alternate,fontSize=12.sp,color=p.muted)
+     }
+     Surface(
+      modifier=Modifier.clickable(role=Role.Button) { dateOpen=true },
+      shape=RoundedCornerShape(8.dp),
+      color=Color.White,
+      border=BorderStroke(1.dp,p.border),
+      shadowElevation=0.5.dp,
+     ) {
+      Text("修改时间",Modifier.padding(horizontal=12.dp,vertical=7.dp),fontSize=12.sp,fontWeight=FontWeight.Medium,color=p.primary,maxLines=1)
+     }
+    }
+    if(type in listOf("liuyao","qimen")) {
+     HorizontalDivider(color=p.border.copy(alpha=0.6f))
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+      Text(if(o.useNow) "当前时间 · 自动更新" else "指定时间",fontSize=11.sp,color=p.muted)
+      Text("恢复现在",color=p.primary,fontSize=11.5.sp,fontWeight=FontWeight.Medium,modifier=Modifier.clickable(onClick=model::restoreNow))
+     }
+    }
+   }
    if(type=="bazi") {
-    Text("四柱预览",fontSize=11.sp,color=p.muted)
     val pillars=remember(input,o.lunarInput,o.leap,o.overlapChoice) {runCatching { CalendarEngine().pillars(ChartDraft.resolve(input,o)).list() }.getOrNull()}
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) { (pillars?:listOf("—","—","—","—")).forEach { Surface(color=p.tint,shape=RoundedCornerShape(6.dp)) { Text(it,Modifier.padding(12.dp),color=p.primary,fontSize=16.sp) } } }
+    Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+      Text("四柱实时预览",fontSize=12.sp,color=p.muted)
+      Text("立春分年",fontSize=11.sp,color=p.muted)
+     }
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+      listOf("年柱","月柱","日柱","时柱").forEachIndexed { i,label ->
+       val gz=pillars?.getOrNull(i)
+       Surface(
+        Modifier.weight(1f),
+        shape=RoundedCornerShape(9.dp),
+        color=if(i==2) p.tint else p.background.copy(alpha=0.6f),
+        border=BorderStroke(1.dp,if(i==2) p.primary.copy(alpha=0.3f) else p.border.copy(alpha=0.7f)),
+       ) {
+        Column(Modifier.fillMaxWidth().padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)) {
+         Text(label,fontSize=10.5.sp,color=p.muted)
+         if(gz!=null && gz.length>=2) {
+          Row(horizontalArrangement=Arrangement.spacedBy(1.dp)) {
+           Text(gz[0].toString(),fontSize=17.sp,fontFamily=FontFamily.Serif,fontWeight=FontWeight.SemiBold,color=baziElementColor(gz[0]))
+           Text(gz[1].toString(),fontSize=17.sp,fontFamily=FontFamily.Serif,fontWeight=FontWeight.SemiBold,color=baziElementColor(gz[1]))
+          }
+         } else {
+          Text("—",fontSize=17.sp,fontFamily=FontFamily.Serif,fontWeight=FontWeight.SemiBold,color=p.muted)
+         }
+        }
+       }
+      }
+     }
+    }
    }
-   if(type=="ziwei") Text("23:00—23:59 为晚子时，按次日排盘；闰月十五日后按下月安星。",fontSize=11.sp,color=p.muted,lineHeight=19.sp)
+   WebCalendarSettings(state,model)
+   if(type=="ziwei") Text("23:00—23:59 为晚子时，按次日排盘；闰月十五日后按下月安星。",fontSize=11.sp,color=p.muted,lineHeight=16.sp)
+   if(type=="qimen") Text("按所选时区确认时刻后，统一换算为北京时间起局。",fontSize=11.sp,color=p.muted,lineHeight=16.sp)
    if(type=="liuyao") WebCastingForm(state,model)
-   Text(if(type=="qimen") "按所选时区确认时刻后，统一换算为北京时间起局。" else "确认信息后生成${if(type=="liuyao") "卦象" else "命盘"}，再结合 AI 对话逐步解读。",fontSize=11.sp,color=p.muted,lineHeight=20.sp)
    WebPrimaryButton(if(state.busy) "正在排盘…" else if(type=="qimen") "开始起局  ↗" else if(type=="liuyao") "开始排盘  →" else "开始排盘  →",{model.calculate()},!state.busy && ChartDraft.canSubmit(type,input,o))
-   if(type=="liuyao") TextButton(onClick=model::resetForm){Text("重置信息",fontSize=11.sp)}
+   if(type=="liuyao") {
+    Text("重置信息",fontSize=12.sp,color=p.muted,modifier=Modifier.align(Alignment.End).clickable(onClick=model::resetForm).padding(horizontal=2.dp))
+   }
   }
-  WebCard {
-   Text(if(type=="qimen") "时家转盘 · 符头拆补" else "✧",color=p.primary,fontSize=22.sp)
-   WebSectionTitle(if(type=="qimen") "一时，一问，一局" else if(type=="liuyao") "一事一问，心念专注" else "每个时刻，都有来处")
-   Text(when(type){"qimen"->"九宫呈现星、门、神与天地盘，点击宫位可查看完整信息。\n\n北京时间 UTC+08:00\n23:00 换日 · 交节时刻切换\n中五寄坤二 · 天禽随芮";"liuyao"->"先明确想问的事，再选择起卦方式。每一爻都从下向上记录，完成后可以保存卦象继续提问。";else->"准确的出生时间，是理解命盘的起点。你可以先向家人确认，或查看出生证明。\n\n01  先确认使用的是阳历还是阴历。\n02  出生时间不确定时，请先核对，不必急于填写。\n03  排盘后可以保存记录，日后继续查看与提问。"},color=p.muted,fontSize=12.sp,lineHeight=23.sp)
-   TextButton(onClick={navigate("agent")}) { Text("不确定怎么填？问问 AI  →",fontSize=12.sp) }
+  Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(11.dp),color=Color.White,border=BorderStroke(1.dp,p.border)) {
+   Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=11.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+    Text(when(type){"qimen"->"不确定怎么起局？";"liuyao"->"不确定怎么起卦？";else->"不确定阳历/阴历或出生时辰？"},fontSize=12.sp,color=p.muted)
+    Text("问问 AI →",fontSize=12.5.sp,fontWeight=FontWeight.SemiBold,color=p.primary,modifier=Modifier.clickable { navigate("agent") })
+   }
   }
  }
  if(dateOpen) WebDateTimeDialog(input,o,title=if(type in listOf("bazi","ziwei")) if(o.lunarInput)"农历出生时间" else "公历出生时间" else if(type=="qimen")"起局时间" else "起卦时间",onDismiss={dateOpen=false},onConfirm={civil,leap->
@@ -118,17 +170,19 @@ private val formSubtitles=mapOf("bazi" to "从出生时刻出发，了解你的�
  val p=LocalWebPalette.current;val f=state.form;val o=state.options;val type=state.chartType
  var open by rememberSaveable(type){mutableStateOf(false)}
  var zone by rememberSaveable(f.timeZone) {mutableStateOf(f.timeZone)}
- Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-  HorizontalDivider(color=p.border)
-  Row(Modifier.fillMaxWidth().clickable{open=!open}.padding(vertical=6.dp),horizontalArrangement=Arrangement.SpaceBetween) {Text("时间与排盘口径",fontSize=13.sp,color=p.ink);Text(if(open)"收起 −" else "调整 +",fontSize=12.sp,color=p.primary)}
-  Text("${f.timeZone} · 钟表时间 · ${if(type=="ziwei" || type=="qimen" || f.dayDivide=="zi") "23:00" else "00:00"} 换日",fontSize=10.sp,color=p.muted)
+ Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+  HorizontalDivider(color=p.border.copy(alpha=0.7f))
+  Row(Modifier.fillMaxWidth().clickable{open=!open}.padding(vertical=2.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+   Text("口径 · ${if(type=="ziwei" || type=="qimen" || f.dayDivide=="zi") "23:00" else "00:00"} 换日 · 钟表时间",fontSize=12.sp,color=p.muted)
+   Text(if(open)"收起 ⌃" else "调整 ⌄",fontSize=12.sp,fontWeight=FontWeight.Medium,color=p.primary)
+  }
   if(open) {
    Text("日期和时间按这个时区填写",fontSize=12.sp,color=p.ink)
    FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
     listOf("Asia/Shanghai" to "北京 / 上海","Asia/Hong_Kong" to "香港","Asia/Singapore" to "新加坡","Asia/Tokyo" to "东京","America/New_York" to "纽约","America/Los_Angeles" to "洛杉矶","Europe/London" to "伦敦","Australia/Sydney" to "悉尼","UTC" to "UTC").forEach { (id,label)->WebPill(label,f.timeZone==id){model.editForm(f.copy(timeZone=id));model.editOptions(o.copy(overlapChoice="reject",preview=emptyList()))} }
    }
    WebField(zone,{zone=it},"其他时区名称","如 Europe/Paris")
-   TextButton(onClick={try{ZoneId.of(zone.trim());model.editForm(f.copy(timeZone=zone.trim()));model.editOptions(o.copy(overlapChoice="reject",preview=emptyList()))}catch(e:Exception){model.reportError("请输入有效时区名称")}}){Text("应用时区")}
+   WebCompactActionButton("应用时区",{try{ZoneId.of(zone.trim());model.editForm(f.copy(timeZone=zone.trim()));model.editOptions(o.copy(overlapChoice="reject",preview=emptyList()))}catch(e:Exception){model.reportError("请输入有效时区名称")}},Modifier.widthIn(min=84.dp))
    if(type in listOf("bazi","liuyao")) {
     Text("子时日界",fontSize=12.sp,color=p.ink)
     WebSegments(listOf("00:00 换日","23:00 换日"),if(f.dayDivide=="zi")1 else 0){model.editForm(f.copy(dayDivide=if(it==0)"midnight" else "zi"))}
@@ -151,26 +205,73 @@ private val formSubtitles=mapOf("bazi" to "从出生时刻出发，了解你的�
  val p=LocalWebPalette.current;val o=state.options
  var choice by rememberSaveable {mutableIntStateOf(-1)}
  var guaPicker by rememberSaveable {mutableIntStateOf(0)}
- Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-  WebSectionTitle("选择起卦方式")
-  FlowRow(horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {LiuyaoCasting.methods.forEach {method->WebPill(method,o.casting==method){model.editOptions(o.copy(casting=method,preview=emptyList(),manual=List(6){-1}))}}}
+ Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {
+  Text("起卦方式",fontSize=12.5.sp,fontWeight=FontWeight.Medium,color=p.ink)
+  Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+   LiuyaoCasting.methods.chunked(4).forEach { row ->
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+     row.forEach { method ->
+      val sel=o.casting==method
+      Surface(
+       Modifier.weight(1f).clickable { model.editOptions(o.copy(casting=method,preview=emptyList(),manual=List(6){-1})) },
+       shape=RoundedCornerShape(8.dp),
+       color=if(sel) p.tint else p.background.copy(alpha=0.55f),
+       border=BorderStroke(1.dp,if(sel) p.primary.copy(alpha=0.35f) else p.border.copy(alpha=0.8f)),
+      ) {
+       Box(Modifier.padding(vertical=7.dp),contentAlignment=Alignment.Center) {
+        Text(method,fontSize=11.5.sp,fontWeight=if(sel) FontWeight.SemiBold else FontWeight.Medium,color=if(sel) p.primary else p.muted,maxLines=1)
+       }
+      }
+     }
+     repeat(4-row.size) { Spacer(Modifier.weight(1f)) }
+    }
+   }
+  }
   when(o.casting) {
-   "电脑自动"->Text("电脑自动起卦，系统为你随机生成卦象。",fontSize=12.sp,color=p.muted)
-   "在线起卦"->{Text("心念专注，从初爻开始，每次摇出一爻。",fontSize=12.sp,color=p.muted);LinearProgressIndicator(progress={o.preview.size/6f},modifier=Modifier.fillMaxWidth());Text("${o.preview.size} / 6 爻",fontSize=12.sp,color=p.primary)}
-   "手工指定","手动"->{Text("自下而上记录，点击每爻选择阴阳动静。",fontSize=12.sp,color=p.muted);for(i in 5 downTo 0) OutlinedButton(onClick={choice=i},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(7.dp)){Text("${yaoLabel(i)}　${yaoGlyph(o.manual.getOrElse(i){-1})}",fontSize=14.sp)}}
-   "时间起卦","时间"->Text("按所选时间和排盘口径生成卦象。",fontSize=12.sp,color=p.muted)
+   "电脑自动"->Text("系统为你随机生成六爻卦象。",fontSize=11.5.sp,color=p.muted)
+   "在线起卦"->{Text("心念专注，从初爻开始，每次摇出一爻。",fontSize=11.5.sp,color=p.muted);LinearProgressIndicator(progress={o.preview.size/6f},modifier=Modifier.fillMaxWidth());Text("${o.preview.size} / 6 爻",fontSize=11.5.sp,color=p.primary)}
+   "手工指定","手动"->{
+    Text("自下而上记录，点击每爻选择阴阳动静。",fontSize=11.5.sp,color=p.muted)
+    Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+     for(i in 5 downTo 0) Surface(Modifier.fillMaxWidth().clickable { choice=i },shape=RoundedCornerShape(8.dp),color=p.background.copy(alpha=0.45f),border=BorderStroke(1.dp,p.border)) {
+      Text("${yaoLabel(i)}　${yaoGlyph(o.manual.getOrElse(i){-1})}",Modifier.padding(horizontal=12.dp,vertical=9.dp),fontSize=13.sp,color=p.ink)
+     }
+    }
+   }
+   "时间起卦","时间"->Text("按所选时间和排盘口径生成卦象。",fontSize=11.5.sp,color=p.muted)
    "单数起卦"->WebField(o.numbers,{model.editOptions(o.copy(numbers=it.filter(Char::isDigit).take(12),preview=emptyList()))},"一组数字","请输入数字")
    "双数起卦"->{val n=o.numbers.split('|');WebField(n.getOrElse(0){""},{model.editOptions(o.copy(numbers=it.filter(Char::isDigit).take(12)+"|"+n.getOrElse(1){""},preview=emptyList()))},"第一组数字");WebField(n.getOrElse(1){""},{model.editOptions(o.copy(numbers=n.getOrElse(0){""}+"|"+it.filter(Char::isDigit).take(12),preview=emptyList()))},"第二组数字")}
    "汉字起卦"->WebField(o.chars,{model.editOptions(o.copy(chars=it.take(10),preview=emptyList()))},"输入汉字","至少 2 个汉字，按笔画数起卦")
-   "卦名起卦"->{OutlinedButton(onClick={guaPicker=1},modifier=Modifier.fillMaxWidth()){Text("本卦：${LiuyaoCasting.guaNames[o.mainGua]?:"请选择"}")};OutlinedButton(onClick={guaPicker=2},modifier=Modifier.fillMaxWidth()){Text("变卦：${LiuyaoCasting.guaNames[o.changedGua]?:"无变卦"}")}}
+   "卦名起卦"->{WebCompactActionButton("本卦：${LiuyaoCasting.guaNames[o.mainGua]?:"请选择"}",{guaPicker=1},Modifier.fillMaxWidth());WebCompactActionButton("变卦：${LiuyaoCasting.guaNames[o.changedGua]?:"无变卦"}",{guaPicker=2},Modifier.fillMaxWidth())}
    "数字"->WebField(o.numbers,{model.editOptions(o.copy(numbers=it,preview=emptyList()))},"上卦、下卦、动爻（可选）")
   }
   if(o.casting !in listOf("手工指定","手动")) {
-   if(o.casting=="在线起卦" && o.preview.size>=6) TextButton(onClick={model.editOptions(o.copy(preview=emptyList()))}){Text("重新摇卦")}
-   else OutlinedButton(onClick={model.generateCasting()},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(7.dp)){Text(if(o.casting=="在线起卦") "摇第 ${o.preview.size+1} 爻" else if(o.preview.isEmpty()) "生成卦象" else "重新生成",fontSize=13.sp)}
-   if(o.preview.isNotEmpty()) Column(Modifier.fillMaxWidth().background(p.tint,RoundedCornerShape(8.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
-    Text("卦象预览",fontSize=12.sp,color=p.ink)
-    for(i in 5 downTo 0) Text("${yaoLabel(i)}　${yaoGlyph(o.preview.getOrElse(i){-1})}",fontSize=14.sp,color=p.primary)
+   if(o.casting=="在线起卦" && o.preview.size>=6) Text("重新摇卦",fontSize=12.sp,fontWeight=FontWeight.Medium,color=p.primary,modifier=Modifier.clickable { model.editOptions(o.copy(preview=emptyList())) }.padding(vertical=2.dp))
+   else WebCompactActionButton(if(o.casting=="在线起卦") "摇第 ${o.preview.size+1} 爻" else if(o.preview.isEmpty()) "生成卦象" else "↻ 重新生成卦象",{model.generateCasting()},Modifier.fillMaxWidth())
+   if(o.preview.isNotEmpty()) Column(
+    Modifier.fillMaxWidth().background(p.tint.copy(alpha=0.55f),RoundedCornerShape(10.dp)).border(1.dp,p.border.copy(alpha=0.7f),RoundedCornerShape(10.dp)).padding(horizontal=12.dp,vertical=10.dp),
+    verticalArrangement=Arrangement.spacedBy(5.dp),
+   ) {
+    for(i in 5 downTo 0) {
+     val n=o.preview.getOrElse(i){-1}
+     val moving=n==3 || n==4
+     val yang=n==1 || n==3
+     val barColor=if(moving) Color(0xFFC0392B) else p.primary
+     val name=when(n){0->"少阴";1->"少阳";3->"○ 老阳";4->"× 老阴";else->"待摇"}
+     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+      Text(yaoLabel(i),modifier=Modifier.width(30.dp),fontSize=11.5.sp,color=p.muted)
+      if(n in listOf(0,1,3,4)) {
+       Row(Modifier.width(100.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
+        if(yang) Box(Modifier.fillMaxWidth().height(5.dp).background(barColor,RoundedCornerShape(999.dp)))
+        else {
+         Box(Modifier.weight(1f).height(5.dp).background(barColor,RoundedCornerShape(999.dp)))
+         Box(Modifier.weight(1f).height(5.dp).background(barColor,RoundedCornerShape(999.dp)))
+        }
+       }
+      } else Box(Modifier.width(100.dp).height(5.dp).background(p.border,RoundedCornerShape(999.dp)))
+      Text(name,fontSize=11.5.sp,fontWeight=if(moving) FontWeight.SemiBold else FontWeight.Normal,color=if(moving) Color(0xFFC0392B) else p.ink)
+     }
+    }
    }
   }
  }
@@ -184,7 +285,7 @@ fun yaoGlyph(n:Int)=when(n){0->"━　━  少阴";1->"━━━━  少阳";3->
  val p=LocalWebPalette.current;val parts=input.civil.replace(' ', '-').replace(':','-').split('-')
  var year by rememberSaveable {mutableStateOf(parts.getOrElse(0){"2000"})};var month by rememberSaveable {mutableStateOf(parts.getOrElse(1){"01"})};var day by rememberSaveable {mutableStateOf(parts.getOrElse(2){"01"})};var hour by rememberSaveable {mutableStateOf(parts.getOrElse(3){"00"})};var minute by rememberSaveable {mutableStateOf(parts.getOrElse(4){"00"})};var leap by rememberSaveable {mutableStateOf(options.leap)};var error by rememberSaveable {mutableStateOf("")}
  fun civil()="%04d-%02d-%02d %02d:%02d".format(year.toInt(),month.toInt(),day.toInt(),hour.toInt(),minute.toInt())
- ModalBottomSheet(onDismissRequest=onDismiss,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),dragHandle=null,containerColor=Color.White,shape=RoundedCornerShape(topStart=20.dp,topEnd=20.dp)) {Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+ ModalBottomSheet(onDismissRequest=onDismiss,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),dragHandle=null,containerColor=Color.White,shape=RoundedCornerShape(topStart=18.dp,topEnd=18.dp)) {Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
   Text("${input.timeZone} · 按该时区钟表时间填写",fontSize=10.sp,color=p.muted)
   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){WebSectionTitle(title);TextButton(onClick=onDismiss){Text("×",fontSize=24.sp)}}
   Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {DateNumber(year,{year=it;error=""},"年份",Modifier.weight(1.35f));DateNumber(month,{month=it;error=""},"月份",Modifier.weight(1f));DateNumber(day,{day=it;error=""},"日期",Modifier.weight(1f))}
