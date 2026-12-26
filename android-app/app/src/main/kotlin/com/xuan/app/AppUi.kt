@@ -152,7 +152,7 @@ private val mySubpages = setOf("history", "chatHistory", "settings", "appearance
           },
          ) { Text("‹", fontSize = 24.sp, color = p.ink) }
         }
-        Text(pageLabels[state.page].orEmpty(), fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = p.ink, modifier = Modifier.weight(1f))
+        Text(if (activeTab == "home") "首页" else pageLabels[state.page].orEmpty(), fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = p.ink, modifier = Modifier.weight(1f))
         if (activeTab == "home") {
          val statusLabel = if (viewingChart) {
           when (state.result?.result?.type) {
