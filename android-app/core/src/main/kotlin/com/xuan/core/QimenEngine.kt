@@ -46,7 +46,7 @@ class QimenEngine(private val calendar: CalendarEngine = CalendarEngine()) {
         val emptyPalaces = empty.map { BRANCH_GONG.getValue(it[0]) }
         val ma = when (pillars.hour[1]) { in "寅午戌" -> '申'; in "申子辰" -> '寅'; in "巳酉丑" -> '亥'; else -> '巳' }
         return QimenChart(pillars,term.name,if (rule.first) "yang" else "yin",number,listOf("上元","中元","下元")[yuan],
-            xun,dayXun,landing,origin,BASE_STAR.getValue(origin),doorLanding,DOORS.getValue(origin),
+            xun,dayXun,landing,rawOrigin,BASE_STAR.getValue(rawOrigin),doorLanding,DOORS.getValue(origin),
             empty,emptyPalaces,ma.toString(),BRANCH_GONG.getValue(ma),earth,heaven,stars,doors,spirits,hidden,beijing,rawDoor)
     }
 
@@ -56,13 +56,23 @@ class QimenEngine(private val calendar: CalendarEngine = CalendarEngine()) {
             "四柱" to c.pillars.list().joinToString(" "),
             "局数" to "${if(c.yinYang=="yang") "阳遁" else "阴遁"}${c.number}局 ${c.yuan}",
             "节气" to c.term, "时旬首" to c.xun, "日旬首" to c.dayXun,
-            "值符" to "${c.zhiFuStar} 原${c.zhiFuOrigin}宫 → ${c.zhiFuPalace}宫",
-            "值使" to "${c.zhiShiDoor} → ${c.zhiShiPalace}宫",
+            "值符" to "${c.zhiFuStar} 原${c.zhiFuOrigin}宫${if (c.zhiFuOrigin == 5) "（寄坤二）" else ""} → ${c.zhiFuPalace}宫",
+            "值使" to "${c.zhiShiDoor} → ${c.zhiShiPalace}宫" + if (c.rawDoorPalace == 5) "（真实落5宫，寄坤二）" else "",
             "旬空" to c.emptyBranches.joinToString(""), "驿马" to "${c.horseBranch}（${c.horsePalace}宫）")))
-        (1..9).forEach { g -> sections += ChartSection("${GONG[g-1]}${g}宫",listOf(
-            "地盘" to c.earth.getValue(g),"天盘" to c.heaven.getValue(g),"九星" to c.stars.getValue(g),
-            "八门" to c.doors.getValue(g),"八神" to c.spirits.getValue(g),"暗干" to c.hidden.getValue(g),
-            "空亡" to if(g in c.emptyPalaces) "是" else "否","驿马" to if(g==c.horsePalace) "是" else "否")) }
+        (1..9).forEach { g ->
+            val rows = mutableListOf(
+                "地盘" to c.earth.getValue(g),
+                "天盘" to if (g == 5) "—（寄坤二随芮）" else c.heaven.getValue(g),
+                "九星" to c.stars.getValue(g),
+                "八门" to c.doors.getValue(g),
+                "八神" to c.spirits.getValue(g),
+                "暗干" to c.hidden.getValue(g),
+            )
+            if (g == c.qinRuiPalace) rows += "寄干" to c.centerStem
+            rows += "空亡" to if (g in c.emptyPalaces) "是" else "否"
+            rows += "驿马" to if (g == c.horsePalace) "是" else "否"
+            sections += ChartSection("${GONG[g-1]}${g}宫", rows)
+        }
         return ChartResult("qimen",input.title.ifBlank { "奇门遁甲" },sections,
             calendar.metadata(input)+mapOf("算法" to "时家转盘·符头拆补 / Kotlin",
                 "计算时钟" to "北京时间 UTC+08:00","计算时间" to c.beijing.toString(),"换日" to "23:00",
@@ -101,4 +111,9 @@ data class QimenChart(
     val emptyBranches:List<String>,val emptyPalaces:List<Int>,val horseBranch:String,val horsePalace:Int,
     val earth:Map<Int,String>,val heaven:Map<Int,String>,val stars:Map<Int,String>,val doors:Map<Int,String>,
     val spirits:Map<Int,String>,val hidden:Map<Int,String>,val beijing:LocalDateTime,val rawDoorPalace:Int
-)
+) {
+    /** Palace where the merged 禽芮 (天禽随天芮) currently lands; center is never shown separately. */
+    val qinRuiPalace:Int get() = stars.entries.first { it.value == "禽芮" }.key
+    /** Center-five earth stem; it is hosted at [qinRuiPalace] as the carried heavenly stem. */
+    val centerStem:String get() = earth.getValue(5)
+}

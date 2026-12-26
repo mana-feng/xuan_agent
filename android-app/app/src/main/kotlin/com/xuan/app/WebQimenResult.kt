@@ -48,7 +48,7 @@ private val webQimenCells=listOf(WebQimenCell(4,"巽","东南","木"),WebQimenCe
             HorizontalDivider(color=p.border)
             QimenSummaryLine("北京时间 · UTC+08:00",chart.beijing.toString().replace('T',' '))
             QimenSummaryLine("四柱",chart.pillars.list().joinToString("　"))
-            QimenSummaryLine("值符 / 值使","${chart.zhiFuStar} ${chart.zhiFuPalace}宫 / ${chart.zhiShiDoor} ${chart.zhiShiPalace}宫")
+            QimenSummaryLine("值符 / 值使","${chart.zhiFuTitle()} / ${chart.zhiShiTitle()}")
             if(originalZone!="Asia/Shanghai") Text("输入时刻：$originalCivil · $originalZone",fontSize=11.sp,color=p.muted)
         }
         Surface(color=Color.White,shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,p.border)) {
@@ -85,7 +85,7 @@ private val webQimenCells=listOf(WebQimenCell(4,"巽","东南","木"),WebQimenCe
             }
             if(rules) {
                 Text("时家转盘 · 符头拆补，统一北京时间 UTC+08:00 起局，23:00 换日，按精确交节时刻切换节气。",fontSize=12.sp,color=p.muted,lineHeight=21.sp)
-                Text("中五寄坤二，天禽随芮。暗干采用时干加值使真实落宫，三奇六仪按宫数阳顺阴逆；值使入中五从五宫起算，门显示寄坤二。",fontSize=12.sp,color=p.muted,lineHeight=21.sp)
+                Text("中五寄坤二，天禽随芮；旬首落中五时值符为天禽，中五地盘寄干随天芮转动。暗干非甲时以时干加值使真实落宫起，甲时以旬首六仪入中五起，三奇六仪按宫数阳顺阴逆；值使入中五从五宫起算，门显示寄坤二。",fontSize=12.sp,color=p.muted,lineHeight=21.sp)
                 Text("输入时刻：$originalCivil（$originalZone）。\n规则版本 qimen-civil-v1 · qfdk/qimen / xuan-1",fontSize=11.sp,color=p.muted,lineHeight=21.sp)
             }
         }
@@ -104,7 +104,8 @@ private val webQimenCells=listOf(WebQimenCell(4,"巽","东南","木"),WebQimenCe
                     }
                     OutlinedButton(onClick={details=false}) { Text("关闭 ×") }
                 }
-                val fields=listOf("九星" to chart.stars[selected],"八门" to chart.doors[selected],"八神" to chart.spirits[selected],"天盘干" to if(selected==5) "—" else chart.heaven[selected],"地盘干" to chart.earth[selected],"暗干" to chart.hidden[selected])
+                val fields=if(selected==5) listOf("地盘干" to chart.earth[5])
+                else listOf("九星" to chart.stars[selected],"八门" to chart.doors[selected],"八神" to chart.spirits[selected],"天盘干" to chart.heaven[selected],"地盘干" to chart.earth[selected],"暗干" to chart.hidden[selected])+if(selected==chart.qinRuiPalace) listOf("寄干" to chart.centerStem) else emptyList()
                 fields.chunked(3).forEach { row ->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         row.forEach { (key,value) -> Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)) {
@@ -113,8 +114,8 @@ private val webQimenCells=listOf(WebQimenCell(4,"巽","东南","木"),WebQimenCe
                     }
                 }
                 HorizontalDivider(color=p.border)
-                if(selected==5) Text("中宫不单独排门、神。天禽随天芮转动，中五寄干随芮同宫。",fontSize=13.sp,color=p.muted,lineHeight=23.sp)
-                else if(selected==2) Text("中宫地盘寄于坤二，天禽与中五天盘寄干随天芮转动。",fontSize=13.sp,color=p.muted,lineHeight=23.sp)
+                if(selected==5) Text("中宫只列地盘干，不排九星、八门、八神、暗干与天盘干。天禽随天芮转动，中五寄干随芮同宫。",fontSize=13.sp,color=p.muted,lineHeight=23.sp)
+                else if(selected==chart.qinRuiPalace) Text("禽芮落此宫，中五地盘寄干 ${chart.centerStem} 随天芮寄于此宫。",fontSize=13.sp,color=p.muted,lineHeight=23.sp)
                 val marks=qimenMarks(chart,selected)
                 if(marks.isNotEmpty()) Text(marks.joinToString(" · "),fontSize=12.sp,color=p.primary)
                 Text("旬空 ${chart.emptyBranches.joinToString("")} · 驿马 ${chart.horseBranch}",fontSize=11.sp,color=p.muted)
@@ -148,7 +149,7 @@ private fun qimenMarks(chart:QimenChart,n:Int)=if(n==5) emptyList() else listOfN
                     Text(chart.doors[n].orEmpty(),fontSize=15.sp,color=p.primary,fontWeight=FontWeight.SemiBold,fontFamily=FontFamily.Serif)
                 }
                 Text("天 ${chart.heaven[n]}  地 ${chart.earth[n]}  暗 ${chart.hidden[n]}",fontSize=10.sp,color=p.ink)
-                val marks=qimenMarks(chart,n).joinToString(" · ")+if(n==2) "  寄 ${chart.earth[5]}" else ""
+                val marks=qimenMarks(chart,n).joinToString(" · ")+if(n==chart.qinRuiPalace) "  寄 ${chart.centerStem}" else ""
                 Text(marks,fontSize=10.sp,color=p.secondary)
             }
         }
