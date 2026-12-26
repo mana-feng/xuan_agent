@@ -26,4 +26,30 @@ class ZiweiHoroscopeTest {
         assertEquals(null,engine.calculate(natal,LocalDateTime.parse("1989-01-01T00:00")))
         assertEquals(listOf(11,3,5,7),engine.related(11))
     }
+    @Test fun monthStemBranchAndPreparedIndexMatchFullCalculation() {
+        val engine=ZiweiHoroscope()
+        val natal=ZiweiEngine().calculate(ChartInput("1990-06-15 10:30"))
+        val index=engine.prepare(natal)
+        val months2023=engine.months(2023)
+        assertEquals(13,months2023.size)
+        months2023.forEach { m ->
+            val flow=engine.calculate(index,m.start.atStartOfDay())!!
+            assertEquals(flow,engine.calculate(natal,m.start.atStartOfDay()))
+            assertEquals(flow.scopes.getValue("monthly").stemBranch,engine.monthStemBranch(2023,m.month,m.leap,1))
+        }
+        val leapMonth=months2023.first { it.leap }
+        val day15=leapMonth.start.plusDays(14).atStartOfDay()
+        val day16=leapMonth.start.plusDays(15).atStartOfDay()
+        assertEquals(engine.calculate(index,day15)!!.scopes.getValue("monthly").stemBranch,engine.monthStemBranch(2023,leapMonth.month,true,15))
+        assertEquals(engine.calculate(index,day16)!!.scopes.getValue("monthly").stemBranch,engine.monthStemBranch(2023,leapMonth.month,true,16))
+        assertNotEquals(engine.monthStemBranch(2023,leapMonth.month,true,15),engine.monthStemBranch(2023,leapMonth.month,true,16))
+        assertNull(engine.dateForAgeOrNull(index,120))
+        val startNs=System.nanoTime()
+        repeat(100) { offset ->
+            engine.calculate(index,leapMonth.start.plusDays(offset.toLong()).atStartOfDay())
+            engine.months(2023)
+        }
+        val elapsedMs=(System.nanoTime()-startNs)/1_000_000
+        assertTrue("Expected fast prepared timeline calculation (<200ms), got ${elapsedMs}ms",elapsedMs<200)
+    }
 }

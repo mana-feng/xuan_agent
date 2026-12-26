@@ -13,6 +13,8 @@ class CalendarEngine {
             CalendarEngine::class.java.getResourceAsStream("/calendar.tsv")!!.bufferedReader().use { it.readLines().filter { line -> !line.startsWith("#") && line.isNotBlank() }.map { line -> line.split('\t') } }
         }
         private val months by lazy { records.filter { it[0]=="M" }.map { Month(it[1].toInt(),it[2].toInt(),it[3].toInt(),LocalDate.parse(it[4])) }.sortedBy { it.start } }
+        private val monthByKey by lazy { months.associateBy { it.year to it.signedMonth } }
+        private val monthsByYear by lazy { months.groupBy { it.year } }
         private val allTerms by lazy { records.filter { it[0]=="T" }.map { SolarTerm(it[1],LocalDateTime.parse(it[2],formatter)) }.sortedBy { it.civil } }
         val jieNames = listOf("立春","惊蛰","清明","立夏","芒种","小暑","立秋","白露","寒露","立冬","大雪","小寒")
     }
@@ -36,10 +38,17 @@ class CalendarEngine {
         return LunarDate(month.year,kotlin.math.abs(month.signedMonth),day,month.signedMonth<0,month.days)
     }
     fun solar(year: Int, month: Int, day: Int, isLeap: Boolean = false): LocalDate {
-        val value=months.firstOrNull { it.year==year && it.signedMonth==(if(isLeap) -month else month) } ?: throw IllegalArgumentException("该年份不存在所选农历月份")
+        val value=monthByKey[year to (if(isLeap) -month else month)] ?: throw IllegalArgumentException("该年份不存在所选农历月份")
         require(day in 1..value.days) { "该农历月只有 ${value.days} 天" }
         return value.start.plusDays((day-1).toLong())
     }
+    fun solarOrNull(year: Int, month: Int, day: Int, isLeap: Boolean = false): LocalDate? {
+        val value=monthByKey[year to (if(isLeap) -month else month)] ?: return null
+        if(day !in 1..value.days) return null
+        return value.start.plusDays((day-1).toLong())
+    }
+    fun lunarMonths(year: Int): List<ZiweiMonth> =
+        monthsByYear[year].orEmpty().map { ZiweiMonth(kotlin.math.abs(it.signedMonth), it.signedMonth < 0, it.start, it.days) }
     fun terms(year: Int): List<SolarTerm> = allTerms.filter { it.civil.year==year }
     fun nearbyTerms(year:Int):List<SolarTerm> = allTerms.filter { it.civil.year in year-1..year+1 }
     fun pillars(input: ChartInput): Pillars {
