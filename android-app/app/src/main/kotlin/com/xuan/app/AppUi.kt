@@ -172,7 +172,7 @@ private val mySubpages = setOf("history", "chatHistory", "settings", "appearance
        else->if(state.showResult && state.result!=null) {
         val record=state.result!!
         var showExternalAi by rememberSaveable(record.id) { mutableStateOf(false) }
-        if (showExternalAi) ExternalAiDialog(record) { showExternalAi = false }
+        if (showExternalAi) ExternalAiDialog(record, ziweiView?.takeIf { it.recordId == record.id }) { showExternalAi = false }
         Column(verticalArrangement=Arrangement.spacedBy(16.dp)) {
          WebHeading(when(record.result.type){"bazi"->"八字命盘";"ziwei"->"紫微命盘";"liuyao"->"六爻卦象";else->"奇门 · 九宫总览"},when(record.result.type){"bazi"->"从四柱结构出发，理解五行、十神与大运节律。";"ziwei"->"在十二宫与星曜之间，寻找人生的不同面向。";"liuyao"->"一次占问，一份当下的记录。";else->"把问题安放在此刻，从九宫之间找到思路。"})
          FlowRow(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {

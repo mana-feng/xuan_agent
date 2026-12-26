@@ -73,29 +73,29 @@ internal object ExternalAiShare {
     fun installedProviders(canLaunch: (String) -> Boolean): List<ExternalAiProvider> =
         ExternalAiProvider.entries.filter { canLaunch(it.packageName) }
 
-    fun prompt(record: SavedChart): String = buildString {
+    fun prompt(record: SavedChart, ziweiView: ZiweiViewState? = null): String = buildString {
         appendLine("请根据下面的排盘信息进行独立解读。")
-        appendLine("先概括盘面结构，再回答占问；不确定的地方请明确说明，不要补造盘面数据。")
-        if (record.input.title.isNotBlank()) appendLine("占问：${record.input.title}")
+        appendLine("先概括盘面结构，再回答用户的问题；不确定的地方请明确说明，不要补造盘面数据。")
+        if (record.input.title.isNotBlank()) {
+            when (record.result.type) {
+                "bazi", "ziwei" -> appendLine("姓名：${record.input.title.trim()}")
+                else -> appendLine("占问：${record.input.title}")
+            }
+        }
         appendLine()
-        append(chartText(record))
+        append(chartText(record, ziweiView))
     }.trim()
 
-    private fun chartText(record: SavedChart): String {
-        if (record.result.type == "liuyao") {
-            // Old or imported records may only have the stored chart sections.
-            return runCatching { LiuyaoExport.text(record) }.getOrElse { record.result.asText() }
-        }
-        return record.result.asText()
-    }
+    private fun chartText(record: SavedChart, ziweiView: ZiweiViewState?): String =
+        readableChartText(record, includeOwnerAndQuestion = false, ziweiView = ziweiView)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ExternalAiDialog(record: SavedChart, onDismiss: () -> Unit) {
+internal fun ExternalAiDialog(record: SavedChart, ziweiView: ZiweiViewState? = null, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val palette = LocalWebPalette.current
-    val prompt = remember(record) { ExternalAiShare.prompt(record) }
+    val prompt = remember(record, ziweiView) { ExternalAiShare.prompt(record, ziweiView) }
     val installed = remember(context) {
         ExternalAiShare.installedProviders { context.packageManager.getLaunchIntentForPackage(it) != null }
     }

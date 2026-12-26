@@ -24,6 +24,7 @@ class WebParityDraftTest {
   assertEquals(listOf("old saved chart"),chatContextLabels(chat,active))
   assertEquals(active,chatContextLabels(null,active))
   assertEquals(listOf("八字 甲子 乙丑 丙寅 丁卯","紫微当前命盘"),chatContextLabels(chat.copy(chartText="八字 甲子 乙丑 丙寅 丁卯\n紫微当前命盘"),active))
+  assertEquals(listOf("奇门「合作推进」"),chatContextLabels(chat.copy(chartText="2026-01-01 00:00 · Asia/Shanghai\n排盘口径：时家转盘\n占问：合作推进\n九宫：\n坎1宫：九星 天蓬"),active))
  }
  @Test fun toonEscapesTextAndUsesSortedPrimitiveTables() {
   val element=JsonParser.parseString("""{"name":"一行\n\"引号\"","rows":[{"z":"木","a":1},{"z":"水","a":2}],"empty":[],"nested":{"值":true}}""")

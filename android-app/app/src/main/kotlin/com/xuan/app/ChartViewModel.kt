@@ -160,7 +160,7 @@ class ChartViewModel @JvmOverloads constructor(
     fun newChat(withChart:Boolean=false) {
         if(state.value.sending || state.value.chatUnsaved) return
         val result=if(withChart) state.value.result else null
-        val chat=Conversation(UUID.randomUUID().toString(),result?.result?.title?:"新对话",result?.result?.asText()?:state.value.contextItems.joinToString("\n"))
+        val chat=Conversation(UUID.randomUUID().toString(),result?.result?.title?:"新对话",result?.let(::readableChartText)?:state.value.contextItems.joinToString("\n"))
         mutable.update { it.copy(chat=chat,chatDraft="",error="") }
     }
     fun openChat(chat:Conversation) { if(!state.value.sending && !state.value.chatUnsaved) mutable.update { it.copy(chat=chat,chatDraft="",error="") } }
