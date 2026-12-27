@@ -1,5 +1,5 @@
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),Module=require('module');
-const source=process.argv[2]||'F:/github/xuan_agent/.local-dev/worktrees/frontend-sync';
+const source=process.argv[2]||path.resolve(__dirname,'../..');
 const root=path.resolve(__dirname,'..'),filename=path.join(source,'src/libs/utils/bazi-enhanced.ts');
 const ts=require(path.join(source,'node_modules/typescript'));
 const original=fs.readFileSync(filename,'utf8');

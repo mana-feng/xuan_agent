@@ -1,5 +1,5 @@
 const fs=require('fs');
-const root='F:/github/xuan_agent/.local-dev/worktrees/frontend-sync/node_modules/';
+const root=require('path').resolve(__dirname,'../../node_modules')+'/';
 const {astro,star,util}=require(root+'iztro');
 astro.config({yearDivide:'normal',ageDivide:'normal',horoscopeDivide:'normal',dayDivide:'forward',algorithm:'default'});
 const natalCases=[['1952-01-15',0,0],['1990-06-15',5,0],['2023-04-05',6,1],['1900-01-01',0,1]];

@@ -1,5 +1,5 @@
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
-const source=process.argv[2]||'F:/github/xuan_agent/.local-dev/worktrees/frontend-sync';
+const source=process.argv[2]||path.resolve(__dirname,'../..');
 const root=path.resolve(__dirname,'..'),pkg=path.join(source,'node_modules/iztro');
 const {astro}=require(pkg),data=require(path.join(pkg,'lib/data')),{t,setLanguage}=require(path.join(pkg,'lib/i18n')),utils=require(path.join(pkg,'lib/utils'));
 if(require(path.join(pkg,'package.json')).version!=='2.5.7')throw Error('Expected iztro 2.5.7');

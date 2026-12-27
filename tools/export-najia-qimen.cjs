@@ -1,7 +1,7 @@
 // Development-only reference exporter. Never bundled in Android runtime.
 // node tools/export-najia-qimen.cjs <frontend checkout>
 const fs = require('fs'), path = require('path'), Module = require('module'), crypto = require('crypto');
-const frontend = path.resolve(process.argv[2] || 'F:/github/xuan_agent/.local-dev/worktrees/frontend-sync');
+const frontend = path.resolve(process.argv[2] || path.resolve(__dirname, '..'));
 const root = path.resolve(__dirname, '..');
 const ts = require(path.join(frontend, 'node_modules/typescript'));
 const oldResolve = Module._resolveFilename;

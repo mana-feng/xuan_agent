@@ -1,4 +1,4 @@
-# 玄枢 Android · Kotlin 原生单机版
+# Agent Android · Kotlin 原生单机版
 
 `android` 分支基于纯前端 `frontend@6b5a379` 开发。安卓界面和排盘算法均采用 Kotlin；排盘、历史记录和回放不依赖网络。AI 通过用户自行配置的 HTTPS API 调用。
 

@@ -3,7 +3,7 @@
   <view v-show="!compact || menuOpen" ref="sidebar" class="x-sidebar" :class="{ 'is-open': menuOpen }" :role="compact && menuVisible ? 'dialog' : 'navigation'" :aria-modal="compact && menuVisible ? 'true' : undefined" aria-label="主导航" tabindex="-1">
     <button class="x-drawer-close" aria-label="收起侧边栏" v-bind="h5Button(closeMenu)" @tap="closeMenu">×</button>
     <view class="x-brand" v-bind="h5Button(() => go('/pages/agent/index'))" @tap="go('/pages/agent/index')">
-      <text class="x-brand-mark">☯</text><view><text class="x-brand-name">玄学 · AI</text><text class="x-brand-en">PATTERNS & POSSIBILITIES</text></view>
+      <text class="x-brand-mark">☯</text><view><text class="x-brand-name">玄学 · AI</text><text class="x-brand-en">AGENT</text></view>
     </view>
     <button class="x-new" v-bind="h5Button(() => go('/pages/agent/index'))" @tap="go('/pages/agent/index')">＋ 开始探索</button>
     <text class="x-nav-label">探索工作台</text>
