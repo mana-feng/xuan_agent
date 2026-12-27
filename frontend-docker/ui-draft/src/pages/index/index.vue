@@ -95,7 +95,7 @@ const {
 				><span class="brand-mark">玄</span
 				><span
 					><span class="brand-name">玄学 <em>AI</em></span
-					><span class="brand-caption" style="display: block">观 象 · 知 己</span></span
+					><span class="brand-caption" style="display: block">AGENT</span></span
 				></h5-button
 			>
 			<h5-button
@@ -224,7 +224,7 @@ const {
 				<result-view></result-view>
 				<history-view></history-view>
 				<footer class="workspace-footer">
-					<span class="tiny-logo">玄学 AI · 观象知己</span
+					<span class="tiny-logo">玄学 Agent</span
 					><span>传统文化的新视角，仅作文化探索与自我思考参考</span>
 				</footer>
 			</main>
